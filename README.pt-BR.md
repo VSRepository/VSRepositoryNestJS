@@ -373,7 +373,7 @@ No contexto padrão o manager é fornecido sob a própria classe `VSRepoTransact
 
 - Node.js `>=22`
 - `@nestjs/common` e `@nestjs/core` `^11.0.5 || ^12.0.0`
-- `vsrepo` `^3.0.0-dev.5`
+- `vsrepo` `^3.0.0-dev.8`
 - Um adapter para o seu banco, como o [`@vsrepo/prisma7-adapter`](https://github.com/VSRepository/VSRepoPrisma7Adapter)
 - Para usar o `@Transactional`, um adapter que implemente o `execInTransaction` estático (o adapter do Prisma 7 implementa)
 - `experimentalDecorators` habilitado no seu `tsconfig.json`

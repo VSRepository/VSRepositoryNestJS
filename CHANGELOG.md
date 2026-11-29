@@ -6,6 +6,22 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [0.1.1] - 2026-11-29
+
+### Changed
+
+- Updated the `vsrepo` peer dependency to `^3.0.0-dev.8`
+- Reordered the `forFeature` overloads for named and unnamed adapters
+
+## [0.1.1] - 2026-11-29 (Português)
+
+### Alterado
+
+- Atualizada a peer dependency `vsrepo` para `^3.0.0-dev.8`
+- Reordenadas as sobrecargas de `forFeature` para adapters nomeados e sem nome
+
+---
+
 ## [0.1.0] - 2026-11-20
 
 First release of `@vsrepo/nestjs`, the NestJS module for [VSRepository v3](https://github.com/VSRepository/VSRepository).

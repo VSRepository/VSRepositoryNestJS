@@ -236,23 +236,6 @@ export class VSRepositoryModule {
     }
 
     /**
-     * Provides the **unnamed** adapter of the module, to inject with `@InjectAdapter()` or as
-     * `VSRepoAdapter`. A module can have only one: use `forFeature(entityName, config)` for modules
-     * with several entities.
-     *
-     * The adapter is created with the db client of the context and is transaction-aware, so
-     * `@Transactional()` works with the repositories that use it.
-     *
-     * @param config Constructor config of the adapter (e.g. `{ modelName, pkName }` for Prisma).
-     * @param contextName Context to use. Omit it for the default context.
-     *
-     * @publicApi
-     */
-    static forFeature<T extends VSRepoAdapter>(
-        config: NonNullable<T["configType"]>,
-        contextName?: string,
-    ): DynamicModule;
-    /**
      * Provides the adapter of an entity under its name, to inject with `@InjectAdapter(entityName)`.
      * A module can provide several, one per entity.
      *
@@ -272,6 +255,23 @@ export class VSRepositoryModule {
      */
     static forFeature<T extends VSRepoAdapter>(
         entityName: string,
+        config: NonNullable<T["configType"]>,
+        contextName?: string,
+    ): DynamicModule;
+    /**
+     * Provides the **unnamed** adapter of the module, to inject with `@InjectAdapter()` or as
+     * `VSRepoAdapter`. A module can have only one: use `forFeature(entityName, config)` for modules
+     * with several entities.
+     *
+     * The adapter is created with the db client of the context and is transaction-aware, so
+     * `@Transactional()` works with the repositories that use it.
+     *
+     * @param config Constructor config of the adapter (e.g. `{ modelName, pkName }` for Prisma).
+     * @param contextName Context to use. Omit it for the default context.
+     *
+     * @publicApi
+     */
+    static forFeature<T extends VSRepoAdapter>(
         config: NonNullable<T["configType"]>,
         contextName?: string,
     ): DynamicModule;

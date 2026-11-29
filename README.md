@@ -373,7 +373,7 @@ In the default context the manager is provided under the `VSRepoTransactionManag
 
 - Node.js `>=22`
 - `@nestjs/common` and `@nestjs/core` `^11.0.5 || ^12.0.0`
-- `vsrepo` `^3.0.0-dev.5`
+- `vsrepo` `^3.0.0-dev.8`
 - An adapter for your database, such as [`@vsrepo/prisma7-adapter`](https://github.com/VSRepository/VSRepoPrisma7Adapter)
 - To use `@Transactional`, an adapter that implements the static `execInTransaction` (the Prisma 7 adapter does)
 - `experimentalDecorators` enabled in your `tsconfig.json`
