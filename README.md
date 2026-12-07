@@ -37,6 +37,7 @@ It is ORM-agnostic, like VSRepository itself: it works with any `VSRepoAdapter`.
 - [Transactions](#transactions)
     - [`@Transactional`](#transactional)
     - [How it works](#how-it-works)
+    - [Propagation](#propagation)
     - [Nesting and joining](#nesting-and-joining)
     - [Things to know](#things-to-know)
     - [`VSRepoTransactionManager`](#vsrepotransactionmanager)
@@ -132,6 +133,7 @@ VSRepositoryModule.forRoot({
     adapterConfig: { logLevel: VSLogLevel.WARN }, // optional — typed from the adapter's static setGlobalConfig
     contextName: "reporting", // optional — omit for the default context
     lazyConfig: false, // optional — see "Global config and lazyConfig"
+    defaultPropagation: VSRepoPropagation.NESTED, // optional — see "Propagation" (default: NESTED)
     logLevel: VSLogLevel.WARN, // optional — any VSRepoGlobalConfig option
 });
 ```
@@ -320,20 +322,93 @@ export class OrderService {
 
 Every `VSRepository` call made while the method runs uses the transaction: base methods, dynamic methods, `query()` and the query builders, in any repository of the context. Other options (`select`, `relations`, `order`, `pagination`, ...) work as usual. The transaction commits when the method resolves and rolls back when it throws.
 
-Options: `isolationLevel` and `timeoutMs` (the usual `VSRepoTransactionOptions`) and `contextName`, to choose the context (default: the default context).
+Options: `propagation` (see [Propagation](#propagation)), `isolationLevel`, `timeoutMs` and `adapterOptions` (the usual `VSRepoTransactionOptions`, except `db`, which the propagation chooses) and `contextName`, to choose the context (default: the default context).
 
 ### How it works
 
-The core fills `options.db` with `adapter.getDbClient()` whenever a call doesn't pass one. `forFeature` makes every adapter it creates transaction-aware: inside a `@Transactional` scope, `getDbClient()` returns the transaction client, and `runInTransaction()` (that is, `repository.transaction()`) joins the active transaction instead of opening another. The active transaction is tracked per async flow with `AsyncLocalStorage`, so concurrent requests never share one. Nothing changes outside a scope.
+The core fills `options.db` with `adapter.getDbClient()` whenever a call doesn't pass one. `forFeature` makes every adapter it creates transaction-aware: inside a `@Transactional` scope, `getDbClient()` returns the transaction client, and `runInTransaction()` (that is, `repository.transaction()`) joins the active transaction instead of opening another, unless the call passes `db` (see [Nested transactions with `repository.transaction()`](#nested-transactions-with-repositorytransaction)). The active transaction is tracked per async flow with `AsyncLocalStorage`, so concurrent requests never share one. Nothing changes outside a scope.
 
-The transaction itself is opened by the adapter class's static `execInTransaction(dbClient, fn, options)`, straight from the db client of the context, so no adapter instance (and no `forFeature`) is needed. It is an optional hook of `VSRepoAdapter` (the Prisma 7 adapter implements it): `@Transactional` and `manager.run()` require it, and throw an error explaining it when the adapter doesn't have it.
+The transaction itself is opened by the adapter class's static `execInTransaction(db, fn, options)`, straight from the db client of the context (or from the active transaction, to nest one in it), so no adapter instance (and no `forFeature`) is needed. It is an optional hook of `VSRepoAdapter`: `@Transactional` and `manager.run()` require it whenever they have to open a transaction, and throw an error explaining it when the adapter doesn't have it.
 
 An explicit `db` always wins over the active transaction: `{ db: prisma }` runs outside of it, on purpose.
 
+### Propagation
+
+`propagation` decides what a `@Transactional` method (or `manager.run()`) does when the context already has an active transaction, and when it doesn't. The names and meanings are the ones of MikroORM's `@Transactional`, and so is the default, `NESTED`:
+
+| Propagation     | With an active transaction                          | Without one                |
+| --------------- | --------------------------------------------------- | -------------------------- |
+| `REQUIRED`      | Joins it (no save point)                            | Opens a new one            |
+| `REQUIRES_NEW`  | Opens a new, independent one (the active is paused) | Opens a new one            |
+| `NESTED`        | Opens a nested one (save point) in it (default)     | Opens a new one            |
+| `SUPPORTS`      | Joins it                                            | Runs without a transaction |
+| `MANDATORY`     | Joins it                                            | Throws, without running    |
+| `NEVER`         | Throws, without running                             | Runs without a transaction |
+| `NOT_SUPPORTED` | Runs outside of it (the active is paused)           | Runs without a transaction |
+
+```typescript
+import { Transactional, VSRepoPropagation } from "@vsrepo/nestjs";
+
+@Injectable()
+export class OrderService {
+    @Transactional()
+    async checkout(dto: CheckoutDto) {
+        const order = await this.orderRepository.create(dto.order);
+
+        // a failure in the audit rolls back only the audit, not the order
+        try {
+            await this.audit(order);
+        } catch (err) {
+            this.logger.warn(err);
+        }
+    }
+
+    @Transactional() // NESTED by default: a save point inside the transaction of `checkout`
+    async audit(order: Order) {
+        await this.auditRepository.create({ orderId: order.id });
+    }
+}
+```
+
+- **`REQUIRED`** joins the active transaction: what the inner method wrote is committed or rolled back with the outer one, so an error caught by the outer method doesn't undo it.
+- **`REQUIRES_NEW`** opens a transaction on another connection, from the db client of the context. It commits or rolls back on its own, and it can't see what the active transaction hasn't committed.
+- **`NESTED`** (the default) opens a **save point** inside the active transaction. If the method throws, only the work done in it is rolled back, and the outer transaction can go on (if the outer method catches the error). Without an active transaction, it opens a new one.
+- **`SUPPORTS`**, **`MANDATORY`** and **`NEVER`** don't open anything: they only join the active transaction or require its presence or absence. **`NOT_SUPPORTED`** pauses the active transaction while the method runs, so its repositories use the db client again.
+- `isolationLevel`, `timeoutMs` and `adapterOptions` are used only when a transaction is opened (`REQUIRED` without an active one, `REQUIRES_NEW` and `NESTED`). For `NESTED`, they reach the adapter's `execInTransaction()`, and whether a save point can honor them depends on the database.
+
+#### Changing the default
+
+The `defaultPropagation` option of `forRoot`/`forRootAsync` sets the propagation of every `@Transactional` and `manager.run()` of the context that doesn't pass its own `propagation`. It takes a `VSRepoPropagation` or its string value:
+
+```typescript
+VSRepositoryModule.forRoot({
+    adapter: Prisma7Adapter,
+    dbClient: prisma,
+    defaultPropagation: VSRepoPropagation.REQUIRED,
+});
+```
+
+Each context has its own default.
+
+### Nested transactions with `repository.transaction()`
+
+Inside a `@Transactional` scope, `repository.transaction(fn)` joins the active transaction. When the call passes `db`, the adapter opens the transaction as asked instead: pass the active transaction (`repository.getDbClient()` returns it inside a scope) to open a nested one, or the root client to open an independent one. The `tx` that `fn` receives must be passed as `{ db: tx }`, as in any `repository.transaction()` call:
+
+```typescript
+@Transactional()
+async checkout(dto: CheckoutDto) {
+    await this.orderRepository.transaction(
+        async nestedTx => {
+            await this.auditRepository.create(dto.audit, { db: nestedTx });
+        },
+        { db: this.orderRepository.getDbClient() }, // the active transaction: a save point
+    );
+}
+```
+
 ### Nesting and joining
 
-- A `@Transactional` method called inside another one **joins** the active transaction of that context. The `isolationLevel` and `timeoutMs` of the inner method are ignored: the outer ones apply.
-- There are no savepoints. If the inner method throws and the outer one catches the error, what the inner one wrote is still committed (unless the database aborted the transaction).
+- A `@Transactional` method called inside another one opens a **save point** in the active transaction of that context by default (`NESTED`): if the inner method throws and the outer one catches the error, only what the inner one wrote is rolled back. See [Propagation](#propagation).
 - A method without `@Transactional` called from inside a transactional one runs in the same transaction.
 - Called from outside a transaction, a `@Transactional` method opens its own, and the transaction ends when it does. Two transactional methods called in sequence by a non-transactional one are two separate transactions: to make them atomic, make the caller `@Transactional` too.
 - Contexts are independent: a `@Transactional({ contextName: "reporting" })` method opens a transaction on that database only. There is no atomicity across databases.
@@ -344,7 +419,7 @@ An explicit `db` always wins over the active transaction: `{ db: prisma }` runs 
 - **The method becomes asynchronous.** A synchronous method decorated with `@Transactional` returns a promise.
 - **Don't leave work running.** Promises that aren't awaited and keep running after the method returns would use a transaction that has already ended.
 - **Only repositories take part.** A db client used directly (e.g. `prisma.user.findMany()`) doesn't. Read the transaction with `VSRepoTransactionManager.current()` if you need it.
-- **The adapter must implement `execInTransaction`.** When the adapter class doesn't have the static hook, `@Transactional` and `manager.run()` throw an error explaining it, without running the method. Everything else in the module, `repository.transaction()` included, works with any adapter.
+- **The adapter must implement `execInTransaction`.** When the adapter class doesn't have the static hook, `@Transactional` and `manager.run()` throw an error explaining it, without running the method, whenever they have to open a transaction.
 - **Timeouts are the ORM's.** Without `timeoutMs`, the ORM's default applies (Prisma interactive transactions default to 5 seconds).
 - **It works with other Nest decorators.** `@Transactional()` keeps the metadata that decorators like `@Get()` or `@UseGuards()` put on the method.
 
@@ -370,11 +445,11 @@ export class ImportService {
 
 In the default context the manager is provided under the `VSRepoTransactionManager` class itself, so it can be injected by type. For a named context, use `@InjectTransactionManager("context")`.
 
-| Member              | Description                                                                                                 |
-| ------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `run(fn, options?)` | Runs `fn` in a transaction (or joins the active one) and returns what it returns.                           |
-| `current()`         | The transaction client active in the current async flow, or `undefined` outside of a transaction.           |
-| `attach(adapter)`   | Makes an adapter transaction-aware. `forFeature` does it for you; use it only for adapters created by hand. |
+| Member              | Description                                                                                                                            |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `run(fn, options?)` | Runs `fn` according to `options.propagation` (default: the `defaultPropagation` of the context, `NESTED`) and returns what it returns. |
+| `current()`         | The transaction client active in the current async flow, or `undefined` outside of a transaction.                                      |
+| `attach(adapter)`   | Makes an adapter transaction-aware. `forFeature` does it for you; use it only for adapters created by hand.                            |
 
 ## Injection helpers
 
@@ -393,7 +468,7 @@ In the default context the manager is provided under the `VSRepoTransactionManag
 - `@nestjs/common` and `@nestjs/core` `^11.0.5 || ^12.0.0`
 - `vsrepo` `^3.0.0-dev.9`
 - An adapter for your database, such as [`@vsrepo/prisma7-adapter`](https://github.com/VSRepository/VSRepoPrisma7Adapter)
-- To use `@Transactional`, an adapter that implements the static `execInTransaction` (the Prisma 7 adapter does)
+- To use `@Transactional`, an adapter that implements the static `execInTransaction`; for the default `NESTED`, one that also opens a nested transaction when it receives a transaction as `db` (otherwise, set `defaultPropagation` to `REQUIRED`)
 - `experimentalDecorators` enabled in your `tsconfig.json`
 
 ## License

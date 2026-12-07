@@ -8,6 +8,7 @@ import type {
     VSRepository,
     VSRepoTransactionOptions,
 } from "vsrepo";
+import type { VSRepoPropagation } from "./vsrepo-propagation.enum.js";
 
 /**
  * Options of `VSRepositoryModule.forRoot()`. Besides the fields below, it accepts every
@@ -41,6 +42,13 @@ export interface VSRepositoryModuleOptions<T extends VSRepoAdapterConstructor> e
      * @default false
      */
     lazyConfig?: boolean;
+    /**
+     * Propagation used by `@Transactional()` and `VSRepoTransactionManager.run()` of this context
+     * when the call doesn't pass `propagation`.
+     *
+     * @default VSRepoPropagation.NESTED
+     */
+    defaultPropagation?: VSRepoPropagation | `${VSRepoPropagation}`;
 }
 
 /**
@@ -95,12 +103,27 @@ export interface VSRepositoryModuleAsyncOptions<T extends VSRepoAdapterConstruct
 }
 
 /**
- * Options of `@Transactional()`: the `VSRepoTransactionOptions` of the transaction plus
- * the context it runs in.
+ * Options of `VSRepoTransactionManager.run()`: the `VSRepoTransactionOptions` of the transaction
+ * (except `db`, which the manager chooses from the propagation) plus its propagation.
  *
  * @publicApi
  */
-export interface TransactionalOptions extends VSRepoTransactionOptions {
+export interface TransactionRunOptions extends Omit<VSRepoTransactionOptions, "db"> {
+    /**
+     * What to do when the context already has an active transaction, and when it doesn't.
+     *
+     * @default The `defaultPropagation` of the context, which is `VSRepoPropagation.NESTED` unless changed.
+     */
+    propagation?: VSRepoPropagation | `${VSRepoPropagation}`;
+}
+
+/**
+ * Options of `@Transactional()`: the options of `VSRepoTransactionManager.run()` plus the context
+ * it runs in.
+ *
+ * @publicApi
+ */
+export interface TransactionalOptions extends TransactionRunOptions {
     /** Context whose repositories take part in the transaction. Defaults to the default context. */
     contextName?: string;
 }

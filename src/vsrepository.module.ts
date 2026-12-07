@@ -47,7 +47,15 @@ import {
 @Module({})
 export class VSRepositoryModule {
     private static configureAdapter<T extends VSRepoAdapterConstructor>(options: VSRepositoryModuleOptions<T>): T {
-        const { dbClient: _, contextName: _1, lazyConfig, adapter, adapterConfig, ...vsrepoConfig } = options;
+        const {
+            dbClient: _,
+            contextName: _1,
+            lazyConfig,
+            adapter,
+            adapterConfig,
+            defaultPropagation: _2,
+            ...vsrepoConfig
+        } = options;
 
         if (!lazyConfig) {
             VSRepository.setGlobalConfig(vsrepoConfig);
@@ -116,14 +124,18 @@ export class VSRepositoryModule {
                         adapterConfig: _2,
                         contextName: _3,
                         lazyConfig: _4,
+                        defaultPropagation: _5,
                         ...config
                     }: VSRepositoryModuleOptions<T>): VSRepoGlobalConfig => config,
                 },
                 {
                     provide: transactionManagerToken,
-                    inject: [adapterClassToken, dbClientToken],
-                    useFactory: (adapterClass: VSRepoAdapterConstructor, dbClient: unknown) =>
-                        createTransactionManager(dbClientToken, adapterClass, dbClient),
+                    inject: [adapterClassToken, dbClientToken, VSRepoModuleOptionsToken],
+                    useFactory: (
+                        adapterClass: VSRepoAdapterConstructor,
+                        dbClient: unknown,
+                        config: VSRepositoryModuleOptions<T>,
+                    ) => createTransactionManager(dbClientToken, adapterClass, dbClient, config.defaultPropagation),
                 },
             ],
             exports: [
@@ -213,14 +225,18 @@ export class VSRepositoryModule {
                     dbClient: _1,
                     adapterConfig: _2,
                     lazyConfig: _3,
+                    defaultPropagation: _4,
                     ...config
                 }: PartialVSRepositoryModuleOptions<T>): VSRepoGlobalConfig => config,
             },
             {
                 provide: transactionManagerToken,
-                inject: [adapterClassToken, dbClientToken],
-                useFactory: (adapterClass: VSRepoAdapterConstructor, dbClient: unknown) =>
-                    createTransactionManager(dbClientToken, adapterClass, dbClient),
+                inject: [adapterClassToken, dbClientToken, VSRepoModuleOptionsToken],
+                useFactory: (
+                    adapterClass: VSRepoAdapterConstructor,
+                    dbClient: unknown,
+                    config: PartialVSRepositoryModuleOptions<T>,
+                ) => createTransactionManager(dbClientToken, adapterClass, dbClient, config.defaultPropagation),
             },
         );
 
