@@ -6,7 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ---
 
-## [Unreleased]
+## [0.1.2] - 2026-12-07
 
 ### Added
 
@@ -24,7 +24,7 @@ All notable changes to this project will be documented in this file.
 
 - Documented the propagation, nested transactions with `repository.transaction()` and the updated `execInTransaction(db, fn, options)` contract in the README (EN and pt-BR), and added unit tests for every propagation
 
-## [Unreleased] (Português)
+## [0.1.2] - 2026-12-07 (Português)
 
 ### Adicionado
 
