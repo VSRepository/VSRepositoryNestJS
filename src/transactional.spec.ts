@@ -180,9 +180,9 @@ class Service {
 
 @Module({
     imports: [
-        VSRepositoryModule.forFeature("user", {}),
-        VSRepositoryModule.forFeature("audit", {}),
-        VSRepositoryModule.forFeature("user", {}, "other"),
+        VSRepositoryModule.forFeature({ entityName: "user", config: {} }),
+        VSRepositoryModule.forFeature({ entityName: "audit", config: {} }),
+        VSRepositoryModule.forFeature({ entityName: "user", config: {}, contextName: "other" }),
     ],
     providers: [UserRepository, AuditRepository, OtherRepository, Service],
 })

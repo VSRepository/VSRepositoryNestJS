@@ -49,7 +49,7 @@ It is ORM-agnostic, like VSRepository itself: it works with any `VSRepoAdapter`.
 ## Installation
 
 ```bash
-npm install @vsrepo/nestjs vsrepo@dev @nestjs/common @nestjs/core
+npm install @vsrepo/nestjs vsrepo@dev
 ```
 
 You also need an adapter for your ORM. With Prisma 7:
@@ -80,7 +80,12 @@ Provide the adapter of each entity in the module that owns it:
 
 ```typescript
 @Module({
-    imports: [VSRepositoryModule.forFeature<Prisma7Adapter<User>>("User", { modelName: "user", pkName: "id" })],
+    imports: [
+        VSRepositoryModule.forFeature<Prisma7Adapter<User>>({
+            entityName: "User",
+            config: { modelName: "user", pkName: "id" },
+        }),
+    ],
     providers: [UserRepository, UserService],
 })
 export class UserModule {}
@@ -156,13 +161,20 @@ With `useClass`/`useExisting`, the class implements `VSRepositoryOptionsFactory`
 
 ```typescript
 // named: one adapter per entity, injected with @InjectAdapter("User")
-VSRepositoryModule.forFeature<Prisma7Adapter<User>>("User", { modelName: "user", pkName: "id" });
+VSRepositoryModule.forFeature<Prisma7Adapter<User>>({
+    entityName: "User",
+    config: { modelName: "user", pkName: "id" },
+});
 
 // named, in a non-default context
-VSRepositoryModule.forFeature<Prisma7Adapter<User>>("User", { modelName: "user", pkName: "id" }, "reporting");
+VSRepositoryModule.forFeature<Prisma7Adapter<User>>({
+    entityName: "User",
+    config: { modelName: "user", pkName: "id" },
+    contextName: "reporting",
+});
 
 // unnamed: a single adapter for the module, injected with @InjectAdapter()
-VSRepositoryModule.forFeature<Prisma7Adapter<User>>({ modelName: "user", pkName: "id" });
+VSRepositoryModule.forFeature<Prisma7Adapter<User>>({ config: { modelName: "user", pkName: "id" } });
 ```
 
 The `config` is the adapter's own constructor config. The unnamed form is a shortcut for modules with a single entity; inject it with `@InjectAdapter()` (or as `VSRepoAdapter`). A module can have only one unnamed adapter, so use named ones when it has several entities.
@@ -172,10 +184,13 @@ The `config` is the adapter's own constructor config. The unnamed form is a shor
 The type argument is the **adapter type**: the same class registered in `forRoot`. It exists to type `config`.
 
 ```typescript
-VSRepositoryModule.forFeature<Prisma7Adapter<User>>("User", { modelName: "user", pkName: "id" });
+VSRepositoryModule.forFeature<Prisma7Adapter<User>>({
+    entityName: "User",
+    config: { modelName: "user", pkName: "id" },
+});
 ```
 
-The generic is **compile-time only**: at runtime the adapter class still comes from `forRoot`, and `config` is passed through unchanged. It works with the unnamed form too: `forFeature<Prisma7Adapter<User>>({ modelName: "user", pkName: "id" })`.
+The generic is **compile-time only**: at runtime the adapter class still comes from `forRoot`, and `config` is passed through unchanged. It works with the unnamed form too: `forFeature<Prisma7Adapter<User>>({ config: { modelName: "user", pkName: "id" } })`.
 
 If you omit it, TypeScript falls back to the constraint, `VSRepoAdapter`, whose `configType` is `any`.
 
@@ -186,10 +201,10 @@ If you omit it, TypeScript falls back to the constraint, `VSRepoAdapter`, whose 
 `VSRepositoryBase<Entity, PK>(options?)` returns a base class to extend instead of `VSRepository`. It injects the adapter and the `VSRepository` config of the context, so the repository needs no constructor and no `@Inject`.
 
 ```typescript
-// the adapter of forFeature("User", ...)
+// the adapter of forFeature({ entityName: "User", config: ... })
 class UserRepository extends VSRepositoryBase<User, string>({ entityName: "User" }) {}
 
-// the unnamed adapter of forFeature({ ... })
+// the unnamed adapter of forFeature({ config: ... })
 class UserRepository extends VSRepositoryBase<User, string>() {}
 
 // a named adapter of another context
@@ -250,12 +265,15 @@ export class AppModule {}
 
 @Module({
     imports: [
-        VSRepositoryModule.forFeature<Prisma7Adapter<User>>("User", { modelName: "user", pkName: "id" }),
-        VSRepositoryModule.forFeature<Prisma7Adapter<UserReporting>>(
-            "User",
-            { modelName: "user", pkName: "id" },
-            "reporting",
-        ),
+        VSRepositoryModule.forFeature<Prisma7Adapter<User>>({
+            entityName: "User",
+            config: { modelName: "user", pkName: "id" },
+        }),
+        VSRepositoryModule.forFeature<Prisma7Adapter<UserReporting>>({
+            entityName: "User",
+            config: { modelName: "user", pkName: "id" },
+            contextName: "reporting",
+        }),
     ],
     providers: [UserRepository, ReportingUserRepository],
 })
@@ -373,7 +391,7 @@ In the default context the manager is provided under the `VSRepoTransactionManag
 
 - Node.js `>=22`
 - `@nestjs/common` and `@nestjs/core` `^11.0.5 || ^12.0.0`
-- `vsrepo` `^3.0.0-dev.8`
+- `vsrepo` `^3.0.0-dev.9`
 - An adapter for your database, such as [`@vsrepo/prisma7-adapter`](https://github.com/VSRepository/VSRepoPrisma7Adapter)
 - To use `@Transactional`, an adapter that implements the static `execInTransaction` (the Prisma 7 adapter does)
 - `experimentalDecorators` enabled in your `tsconfig.json`

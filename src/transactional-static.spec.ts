@@ -245,7 +245,7 @@ describe("@Transactional", () => {
             const created = await createApp({
                 adapter: StaticAdapterClass,
                 providers: [UserRepository, RepositoryService],
-                features: [VSRepositoryModule.forFeature("user", {})],
+                features: [VSRepositoryModule.forFeature({ entityName: "user", config: {} })],
             });
             app = created.app;
 
@@ -319,7 +319,7 @@ describe("@Transactional", () => {
             const created = await createApp({
                 adapter: PlainAdapterClass,
                 providers: [UserRepository, RepositoryService],
-                features: [VSRepositoryModule.forFeature("user", {})],
+                features: [VSRepositoryModule.forFeature({ entityName: "user", config: {} })],
             });
             app = created.app;
 
@@ -348,7 +348,7 @@ describe("@Transactional", () => {
             const created = await createApp({
                 adapter: PlainAdapterClass,
                 providers: [UserRepository, RepositoryService],
-                features: [VSRepositoryModule.forFeature("user", {})],
+                features: [VSRepositoryModule.forFeature({ entityName: "user", config: {} })],
             });
             app = created.app;
 

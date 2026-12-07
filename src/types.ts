@@ -131,8 +131,8 @@ export interface VSRepositoryBaseConstructor<E, PK, Orm extends VSRepoOrmTypes =
  */
 export type VSRepositoryBaseOptions<T, K> = Omit<Partial<VSRepoConfig<T, K>>, "adapter"> & {
     /**
-     * Name the adapter was given in `forFeature(entityName, config)`. Omit it to inject the unnamed
-     * adapter of `forFeature(config)`.
+     * Name the adapter was given in `forFeature({ entityName, config })`. Omit it to inject the
+     * unnamed adapter of `forFeature({ config })`.
      */
     entityName?: string;
     /**
@@ -140,3 +140,23 @@ export type VSRepositoryBaseOptions<T, K> = Omit<Partial<VSRepoConfig<T, K>>, "a
      */
     contextName?: string;
 };
+
+/**
+ * Options for `VSRepositoryModule.forFeature()`.
+ *
+ * The adapter type parameter determines the type of `config`. Provide `entityName` to register a
+ * named adapter that can be injected by entity name, or omit it to register the context's unnamed
+ * adapter. `contextName` selects the context registered with `forRoot()` or `forRootAsync()`.
+ *
+ * @template T Adapter type registered by `forRoot()`.
+ *
+ * @publicApi
+ */
+export interface VSRepositoryModuleFeatureOptions<T extends VSRepoAdapter> {
+    /** Constructor config for this adapter, typed from `T["configType"]`. */
+    config: NonNullable<T["configType"]>;
+    /** Optional entity name used to register and inject this adapter. */
+    entityName?: string;
+    /** Optional context name. Omit it to use the default context. */
+    contextName?: string;
+}

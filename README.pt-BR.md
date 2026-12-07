@@ -49,7 +49,7 @@ Ele é agnóstico de ORM, como o próprio VSRepository: funciona com qualquer `V
 ## Instalação
 
 ```bash
-npm install @vsrepo/nestjs vsrepo@dev @nestjs/common @nestjs/core
+npm install @vsrepo/nestjs vsrepo@dev
 ```
 
 Você também precisa de um adapter para o seu ORM. Com Prisma 7:
@@ -80,7 +80,12 @@ Forneça o adapter de cada entidade no módulo que é dono dela:
 
 ```typescript
 @Module({
-    imports: [VSRepositoryModule.forFeature<Prisma7Adapter<User>>("User", { modelName: "user", pkName: "id" })],
+    imports: [
+        VSRepositoryModule.forFeature<Prisma7Adapter<User>>({
+            entityName: "User",
+            config: { modelName: "user", pkName: "id" },
+        }),
+    ],
     providers: [UserRepository, UserService],
 })
 export class UserModule {}
@@ -156,13 +161,20 @@ O `forFeature` fornece o adapter de uma entidade. O adapter é criado com o db c
 
 ```typescript
 // nomeado: um adapter por entidade, injetado com @InjectAdapter("User")
-VSRepositoryModule.forFeature<Prisma7Adapter<User>>("User", { modelName: "user", pkName: "id" });
+VSRepositoryModule.forFeature<Prisma7Adapter<User>>({
+    entityName: "User",
+    config: { modelName: "user", pkName: "id" },
+});
 
 // nomeado, em um contexto que não é o padrão
-VSRepositoryModule.forFeature<Prisma7Adapter<User>>("User", { modelName: "user", pkName: "id" }, "reporting");
+VSRepositoryModule.forFeature<Prisma7Adapter<User>>({
+    entityName: "User",
+    config: { modelName: "user", pkName: "id" },
+    contextName: "reporting",
+});
 
 // sem nome: um único adapter para o módulo, injetado com @InjectAdapter()
-VSRepositoryModule.forFeature<Prisma7Adapter<User>>({ modelName: "user", pkName: "id" });
+VSRepositoryModule.forFeature<Prisma7Adapter<User>>({ config: { modelName: "user", pkName: "id" } });
 ```
 
 O `config` é a config do construtor do próprio adapter. A forma sem nome é um atalho para módulos com uma única entidade; injete-a com `@InjectAdapter()` (ou como `VSRepoAdapter`). Um módulo só pode ter um adapter sem nome, então use os nomeados quando houver várias entidades.
@@ -172,10 +184,13 @@ O `config` é a config do construtor do próprio adapter. A forma sem nome é um
 O argumento de tipo é o **tipo do adapter**: a mesma classe registrada no `forRoot`. Ele existe para tipar o `config`.
 
 ```typescript
-VSRepositoryModule.forFeature<Prisma7Adapter<User>>("User", { modelName: "user", pkName: "id" });
+VSRepositoryModule.forFeature<Prisma7Adapter<User>>({
+    entityName: "User",
+    config: { modelName: "user", pkName: "id" },
+});
 ```
 
-A generic é **só de compilação**: em runtime a classe do adapter continua vindo do `forRoot`, e o `config` é repassado sem alteração. Ele também funciona na forma sem nome: `forFeature<Prisma7Adapter<User>>({ modelName: "user", pkName: "id" })`.
+A generic é **só de compilação**: em runtime a classe do adapter continua vindo do `forRoot`, e o `config` é repassado sem alteração. Ele também funciona na forma sem nome: `forFeature<Prisma7Adapter<User>>({ config: { modelName: "user", pkName: "id" } })`.
 
 Se você omitir, o TypeScript cai na restrição, `VSRepoAdapter`, cujo `configType` é `any`.
 
@@ -186,10 +201,10 @@ Se você omitir, o TypeScript cai na restrição, `VSRepoAdapter`, cujo `configT
 `VSRepositoryBase<Entity, PK>(options?)` devolve uma classe base para estender no lugar do `VSRepository`. Ela injeta o adapter e a config do `VSRepository` do contexto, então o repository não precisa de construtor nem de `@Inject`.
 
 ```typescript
-// o adapter do forFeature("User", ...)
+// o adapter do forFeature({ entityName: "User", config: ... })
 class UserRepository extends VSRepositoryBase<User, string>({ entityName: "User" }) {}
 
-// o adapter sem nome do forFeature({ ... })
+// o adapter sem nome do forFeature({ config: ... })
 class UserRepository extends VSRepositoryBase<User, string>() {}
 
 // um adapter nomeado de outro contexto
@@ -250,12 +265,15 @@ export class AppModule {}
 
 @Module({
     imports: [
-        VSRepositoryModule.forFeature<Prisma7Adapter<User>>("User", { modelName: "user", pkName: "id" }),
-        VSRepositoryModule.forFeature<Prisma7Adapter<UserReporting>>(
-            "User",
-            { modelName: "user", pkName: "id" },
-            "reporting",
-        ),
+        VSRepositoryModule.forFeature<Prisma7Adapter<User>>({
+            entityName: "User",
+            config: { modelName: "user", pkName: "id" },
+        }),
+        VSRepositoryModule.forFeature<Prisma7Adapter<UserReporting>>({
+            entityName: "User",
+            config: { modelName: "user", pkName: "id" },
+            contextName: "reporting",
+        }),
     ],
     providers: [UserRepository, ReportingUserRepository],
 })
@@ -373,7 +391,7 @@ No contexto padrão o manager é fornecido sob a própria classe `VSRepoTransact
 
 - Node.js `>=22`
 - `@nestjs/common` e `@nestjs/core` `^11.0.5 || ^12.0.0`
-- `vsrepo` `^3.0.0-dev.8`
+- `vsrepo` `^3.0.0-dev.9`
 - Um adapter para o seu banco, como o [`@vsrepo/prisma7-adapter`](https://github.com/VSRepository/VSRepoPrisma7Adapter)
 - Para usar o `@Transactional`, um adapter que implemente o `execInTransaction` estático (o adapter do Prisma 7 implementa)
 - `experimentalDecorators` habilitado no seu `tsconfig.json`
