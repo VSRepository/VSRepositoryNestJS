@@ -324,6 +324,15 @@ Toda chamada ao `VSRepository` feita enquanto o método executa usa a transaçã
 
 Opções: `propagation` (veja [Propagation](#propagation)), `isolationLevel`, `timeoutMs` e `adapterOptions` (as `VSRepoTransactionOptions` de sempre, exceto o `db`, que a propagation escolhe) e `contextName`, para escolher o contexto (padrão: o contexto padrão).
 
+A generic tipa o `adapterOptions`: o `@Transactional<T>()` recebe a mesma generic `OrmTypes` do `VSRepository`, e o `VSRepoTransactionManager<T>` também. É só de compilação; omita-a e o `adapterOptions` é `any`.
+
+```typescript
+type MyOrmTypes = Prisma7OrmTypes<PrismaClient>;
+
+@Transactional<MyOrmTypes>({ adapterOptions: { maxWait: 5_000 } })
+async checkout(dto: CheckoutDto) { /* ... */ }
+```
+
 ### Como funciona
 
 O core preenche o `options.db` com `adapter.getDbClient()` sempre que a chamada não passa um. O `forFeature` faz todo adapter que cria participar de transações: dentro de um escopo `@Transactional`, o `getDbClient()` devolve o client da transação, e o `runInTransaction()` (ou seja, o `repository.transaction()`) entra na transação ativa em vez de abrir outra, a não ser que a chamada passe `db` (veja [Transações aninhadas com `repository.transaction()`](#transações-aninhadas-com-repositorytransaction)). A transação ativa é rastreada por fluxo assíncrono com `AsyncLocalStorage`, então requisições concorrentes nunca compartilham uma. Fora de um escopo, nada muda.
@@ -443,7 +452,7 @@ export class ImportService {
 }
 ```
 
-No contexto padrão o manager é fornecido sob a própria classe `VSRepoTransactionManager`, então pode ser injetado pelo tipo. Para um contexto nomeado, use `@InjectTransactionManager("context")`.
+No contexto padrão o manager é fornecido sob a própria classe `VSRepoTransactionManager`, então pode ser injetado pelo tipo. Para um contexto nomeado, use `@InjectTransactionManager("context")`. O manager também é genérico: `VSRepoTransactionManager<T>` tipa o `adapterOptions` do `run()`.
 
 | Membro              | Descrição                                                                                                                       |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------- |

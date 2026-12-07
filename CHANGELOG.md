@@ -6,6 +6,28 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- `OrmTypes` generic in `@Transactional<T>()`, `TransactionRunOptions<T>`, `TransactionalOptions<T>` and `VSRepoTransactionManager<T>`, which types the `adapterOptions` option. It is compile-time only; omitting it falls back to `VSRepoOrmTypes`, whose `adapterOptions` is `any`
+
+### Documentation
+
+- Documented the generic of `@Transactional()` and `VSRepoTransactionManager` in the README (EN and pt-BR)
+
+## [Unreleased] (Português)
+
+### Adicionado
+
+- Generic `OrmTypes` no `@Transactional<T>()`, no `TransactionRunOptions<T>`, no `TransactionalOptions<T>` e no `VSRepoTransactionManager<T>`, que tipa a option `adapterOptions`. É só de compilação; omiti-la cai em `VSRepoOrmTypes`, cujo `adapterOptions` é `any`
+
+### Documentação
+
+- Documentada a generic do `@Transactional()` e do `VSRepoTransactionManager` no README (EN e pt-BR)
+
+---
+
 ## [0.1.2] - 2026-12-07
 
 ### Added
