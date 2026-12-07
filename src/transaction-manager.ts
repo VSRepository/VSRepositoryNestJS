@@ -1,4 +1,4 @@
-import type { VSRepoAdapter, VSRepoAdapterConstructor } from "vsrepo";
+import type { VSRepoAdapter, VSRepoAdapterConstructor, VSRepoOrmTypes } from "vsrepo";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { OnModuleDestroy } from "@nestjs/common";
 import { VSRepoPropagation } from "./vsrepo-propagation.enum.js";
@@ -51,9 +51,11 @@ export function getTransactionManager(key: string | symbol): VSRepoTransactionMa
  * context it is provided under this class itself, so it can be injected by type; for a named context use
  * `@InjectTransactionManager(contextName)`.
  *
+ * @template T ORM types, used to type the `adapterOptions` of `run()`.
+ *
  * @publicApi
  */
-export class VSRepoTransactionManager implements OnModuleDestroy {
+export class VSRepoTransactionManager<T extends VSRepoOrmTypes = VSRepoOrmTypes> implements OnModuleDestroy {
     /**
      * @param key Token of the context's db client (see `getDbClientToken`), which identifies the context.
      * @param adapterClass Adapter class of the context. `run()` opens the transactions with its static
@@ -143,7 +145,7 @@ export class VSRepoTransactionManager implements OnModuleDestroy {
      * });
      * ```
      */
-    async run<R>(fn: () => R | Promise<R>, options: TransactionRunOptions = {}): Promise<R> {
+    async run<R>(fn: () => R | Promise<R>, options: TransactionRunOptions<T> = {}): Promise<R> {
         const { propagation = this.defaultPropagation, ...transactionOptions } = options;
         const active = this.current();
 

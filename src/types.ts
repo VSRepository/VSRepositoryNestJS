@@ -106,13 +106,18 @@ export interface VSRepositoryModuleAsyncOptions<T extends VSRepoAdapterConstruct
  * Options of `VSRepoTransactionManager.run()`: the `VSRepoTransactionOptions` of the transaction
  * (except `db`, which the manager chooses from the propagation) plus its propagation.
  *
+ * @template T ORM types, used to type `adapterOptions`.
+ *
  * @publicApi
  */
-export interface TransactionRunOptions extends Omit<VSRepoTransactionOptions, "db"> {
+export interface TransactionRunOptions<T extends VSRepoOrmTypes = VSRepoOrmTypes> extends Omit<
+    VSRepoTransactionOptions<T>,
+    "db"
+> {
     /**
      * What to do when the context already has an active transaction, and when it doesn't.
      *
-     * @default The `defaultPropagation` of the context, which is `VSRepoPropagation.NESTED` unless changed.
+     * Defaults to the `defaultPropagation` of the context, which is `VSRepoPropagation.NESTED` unless changed.
      */
     propagation?: VSRepoPropagation | `${VSRepoPropagation}`;
 }
@@ -121,9 +126,11 @@ export interface TransactionRunOptions extends Omit<VSRepoTransactionOptions, "d
  * Options of `@Transactional()`: the options of `VSRepoTransactionManager.run()` plus the context
  * it runs in.
  *
+ * @template T ORM types, used to type `adapterOptions`.
+ *
  * @publicApi
  */
-export interface TransactionalOptions extends TransactionRunOptions {
+export interface TransactionalOptions<T extends VSRepoOrmTypes = VSRepoOrmTypes> extends TransactionRunOptions<T> {
     /** Context whose repositories take part in the transaction. Defaults to the default context. */
     contextName?: string;
 }

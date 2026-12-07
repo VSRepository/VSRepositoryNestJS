@@ -1,3 +1,4 @@
+import { VSRepoOrmTypes } from "vsrepo";
 import { getTransactionManager } from "./transaction-manager.js";
 import { TransactionalOptions } from "./types.js";
 import { getDbClientToken } from "./utils.js";
@@ -21,6 +22,8 @@ import { getDbClientToken } from "./utils.js";
  *   receives a transaction as `db`): otherwise the method throws an error explaining it, without
  *   running.
  *
+ * @template T ORM types of the adapter, used to type `adapterOptions`.
+ *
  * @param options `propagation`, `isolationLevel`, `timeoutMs` and `adapterOptions` of the transaction,
  * and the `contextName` it runs in. The transaction options are ignored when the method joins a
  * transaction that is already active, or runs without one.
@@ -42,7 +45,9 @@ import { getDbClientToken } from "./utils.js";
  *
  * @publicApi
  */
-export function Transactional(options: TransactionalOptions = {}): MethodDecorator {
+export function Transactional<T extends VSRepoOrmTypes = VSRepoOrmTypes>(
+    options: TransactionalOptions<T> = {},
+): MethodDecorator {
     const { contextName, ...transactionOptions } = options;
 
     return (_target, _propertyKey, descriptor: PropertyDescriptor) => {

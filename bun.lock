@@ -7,7 +7,7 @@
       "devDependencies": {
         "@types/node": "^26.6.6",
         "@vitest/coverage-v8": "^5.1.0",
-        "@vsrepo/prisma7-adapter": "^2.0.0-dev.3",
+        "@vsrepo/prisma7-adapter": "^2.0.0-dev.7",
         "dotenv": "^18.0.10",
         "oxlint": "^1.93.0",
         "oxlint-tsgolint": "^7.0.2006",
@@ -252,7 +252,7 @@
 
     "@vitest/spy": ["@vitest/spy@5.1.0", "", {}, "sha512-2DPO5OMHWKrBngC+fCmTQqemNF0gidRhp3lxbBmRhW+M1XJrfgPpqNqWVevXtn2f2ufD5ZaR1B6B641aAlcX5A=="],
 
-    "@vsrepo/prisma7-adapter": ["@vsrepo/prisma7-adapter@2.0.0-dev.3", "", { "peerDependencies": { "@prisma/client": "^7.10.1", "vsrepo": "^3.0.0-dev.5" } }, "sha512-KgGCp2NUOSTsdK5G1n4Ts7jxuOaXh/WAyNhV4bj+leC5J2qY2D1UUG3asPvfd2JAFp0UTOOd3i2ltqapAOuBag=="],
+    "@vsrepo/prisma7-adapter": ["@vsrepo/prisma7-adapter@2.0.0-dev.7", "", { "peerDependencies": { "@prisma/client": "^7.10.1", "vsrepo": "^3.0.0-dev.9" } }, "sha512-SGp9BJvKiGlns8EqRMnTdBtzLALryJJgAdUNWAyj+rT2cpAHsN5r+EbFmg7jmVn+04/fkEZ8G4da+RpTO7XDLQ=="],
 
     "assertion-error": ["assertion-error@2.0.1", "", {}, "sha512-Izi8RQcffqCeNVgFigKli1ssklIbpHnCYc6AknXGYoB6grJqyeby7jv12JUQgmTAnIDnbck1uxksT4dzN3PWBA=="],
 
