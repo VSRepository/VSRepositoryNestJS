@@ -106,13 +106,13 @@ describe("VSRepositoryBase", () => {
     });
 
     describe("adapter injection", () => {
-        it("injects the unnamed adapter of forFeature(config) when no entityName is given", async () => {
+        it("injects the unnamed adapter of forFeature({ config }) when no entityName is given", async () => {
             @Injectable()
             class UserRepository extends VSRepositoryBase<User, string>(quiet) {}
 
             const created = await createApp({
                 providers: [UserRepository],
-                features: [VSRepositoryModule.forFeature({})],
+                features: [VSRepositoryModule.forFeature({ config: {} })],
             });
             app = created.app;
 
@@ -123,13 +123,13 @@ describe("VSRepositoryBase", () => {
             expect(calls[0]).toEqual({ method: "findOne", where: { id: "1" } });
         });
 
-        it("injects the named adapter of forFeature(entityName, config) when only entityName is given", async () => {
+        it("injects the named adapter of forFeature({ entityName, config })", async () => {
             @Injectable()
             class UserRepository extends VSRepositoryBase<User, string>({ ...quiet, entityName: "user" }) {}
 
             const created = await createApp({
                 providers: [UserRepository],
-                features: [VSRepositoryModule.forFeature("user", { tag: "user" })],
+                features: [VSRepositoryModule.forFeature({ entityName: "user", config: { tag: "user" } })],
             });
             app = created.app;
 
@@ -153,8 +153,12 @@ describe("VSRepositoryBase", () => {
             const created = await createApp({
                 providers: [MainRepository, OtherRepository],
                 features: [
-                    VSRepositoryModule.forFeature("user", { tag: "main" }),
-                    VSRepositoryModule.forFeature("user", { tag: "other" }, "other"),
+                    VSRepositoryModule.forFeature({ entityName: "user", config: { tag: "main" } }),
+                    VSRepositoryModule.forFeature({
+                        entityName: "user",
+                        config: { tag: "other" },
+                        contextName: "other",
+                    }),
                 ],
                 withOtherContext: true,
             });
@@ -174,7 +178,10 @@ describe("VSRepositoryBase", () => {
             class UserRepository extends VSRepositoryBase<User, string>({ ...quiet, entityName: "user" }) {}
 
             await expect(
-                createApp({ providers: [UserRepository], features: [VSRepositoryModule.forFeature("audit", {})] }),
+                createApp({
+                    providers: [UserRepository],
+                    features: [VSRepositoryModule.forFeature({ entityName: "audit", config: {} })],
+                }),
             ).rejects.toThrow("Nest can't resolve dependencies");
         });
 
@@ -186,7 +193,7 @@ describe("VSRepositoryBase", () => {
 
             const created = await createApp({
                 providers: [UserRepository],
-                features: [VSRepositoryModule.forFeature({})],
+                features: [VSRepositoryModule.forFeature({ config: {} })],
             });
             app = created.app;
 
@@ -215,7 +222,7 @@ describe("VSRepositoryBase", () => {
 
             const created = await createApp({
                 providers: [Clock, UserRepository],
-                features: [VSRepositoryModule.forFeature("user", {})],
+                features: [VSRepositoryModule.forFeature({ entityName: "user", config: {} })],
             });
             app = created.app;
 
@@ -236,7 +243,7 @@ describe("VSRepositoryBase", () => {
 
             const created = await createApp({
                 providers: [DefaultPk, OverriddenPk],
-                features: [VSRepositoryModule.forFeature({})],
+                features: [VSRepositoryModule.forFeature({ config: {} })],
             });
             app = created.app;
 
@@ -260,7 +267,7 @@ describe("VSRepositoryBase", () => {
 
             const created = await createApp({
                 providers: [UserRepository],
-                features: [VSRepositoryModule.forFeature({})],
+                features: [VSRepositoryModule.forFeature({ config: {} })],
             });
             app = created.app;
 
@@ -277,7 +284,7 @@ describe("VSRepositoryBase", () => {
 
             const created = await createApp({
                 providers: [UserRepository],
-                features: [VSRepositoryModule.forFeature({})],
+                features: [VSRepositoryModule.forFeature({ config: {} })],
                 root: { lazyDynamicMethods: true },
             });
             app = created.app;
@@ -296,7 +303,7 @@ describe("VSRepositoryBase", () => {
 
             const created = await createApp({
                 providers: [UserRepository],
-                features: [VSRepositoryModule.forFeature({})],
+                features: [VSRepositoryModule.forFeature({ config: {} })],
             });
             app = created.app;
 
@@ -310,7 +317,7 @@ describe("VSRepositoryBase", () => {
 
             const created = await createApp({
                 providers: [UserRepository],
-                features: [VSRepositoryModule.forFeature({})],
+                features: [VSRepositoryModule.forFeature({ config: {} })],
                 root: { lazyDynamicMethods: true },
             });
             app = created.app;
@@ -331,7 +338,7 @@ describe("VSRepositoryBase", () => {
 
             const created = await createApp({
                 providers: [UserRepository],
-                features: [VSRepositoryModule.forFeature({})],
+                features: [VSRepositoryModule.forFeature({ config: {} })],
             });
             app = created.app;
 

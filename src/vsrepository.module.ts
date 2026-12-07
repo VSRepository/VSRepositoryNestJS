@@ -4,6 +4,7 @@ import { createTransactionManager, VSRepoTransactionManager } from "./transactio
 import {
     PartialVSRepositoryModuleOptions,
     VSRepositoryModuleAsyncOptions,
+    VSRepositoryModuleFeatureOptions,
     VSRepositoryModuleOptions,
     VSRepositoryOptionsFactory,
 } from "./types.js";
@@ -32,7 +33,10 @@ import {
  * export class AppModule {}
  *
  * *@Module({
- *     imports: [VSRepositoryModule.forFeature<Prisma7Adapter<User>>("User", { modelName: "user", pkName: "id" })],
+ *     imports: [VSRepositoryModule.forFeature<Prisma7Adapter<User>>({
+ *         entityName: "User",
+ *         config: { modelName: "user", pkName: "id" },
+ *     })],
  *     providers: [UserRepository],
  * })
  * export class UserModule {}
@@ -43,7 +47,15 @@ import {
 @Module({})
 export class VSRepositoryModule {
     private static configureAdapter<T extends VSRepoAdapterConstructor>(options: VSRepositoryModuleOptions<T>): T {
-        const { dbClient: _, contextName: _1, lazyConfig, adapter, adapterConfig, ...vsrepoConfig } = options;
+        const {
+            dbClient: _,
+            contextName: _1,
+            lazyConfig,
+            adapter,
+            adapterConfig,
+            defaultPropagation: _2,
+            ...vsrepoConfig
+        } = options;
 
         if (!lazyConfig) {
             VSRepository.setGlobalConfig(vsrepoConfig);
@@ -112,14 +124,18 @@ export class VSRepositoryModule {
                         adapterConfig: _2,
                         contextName: _3,
                         lazyConfig: _4,
+                        defaultPropagation: _5,
                         ...config
                     }: VSRepositoryModuleOptions<T>): VSRepoGlobalConfig => config,
                 },
                 {
                     provide: transactionManagerToken,
-                    inject: [adapterClassToken, dbClientToken],
-                    useFactory: (adapterClass: VSRepoAdapterConstructor, dbClient: unknown) =>
-                        createTransactionManager(dbClientToken, adapterClass, dbClient),
+                    inject: [adapterClassToken, dbClientToken, VSRepoModuleOptionsToken],
+                    useFactory: (
+                        adapterClass: VSRepoAdapterConstructor,
+                        dbClient: unknown,
+                        config: VSRepositoryModuleOptions<T>,
+                    ) => createTransactionManager(dbClientToken, adapterClass, dbClient, config.defaultPropagation),
                 },
             ],
             exports: [
@@ -209,14 +225,18 @@ export class VSRepositoryModule {
                     dbClient: _1,
                     adapterConfig: _2,
                     lazyConfig: _3,
+                    defaultPropagation: _4,
                     ...config
                 }: PartialVSRepositoryModuleOptions<T>): VSRepoGlobalConfig => config,
             },
             {
                 provide: transactionManagerToken,
-                inject: [adapterClassToken, dbClientToken],
-                useFactory: (adapterClass: VSRepoAdapterConstructor, dbClient: unknown) =>
-                    createTransactionManager(dbClientToken, adapterClass, dbClient),
+                inject: [adapterClassToken, dbClientToken, VSRepoModuleOptionsToken],
+                useFactory: (
+                    adapterClass: VSRepoAdapterConstructor,
+                    dbClient: unknown,
+                    config: PartialVSRepositoryModuleOptions<T>,
+                ) => createTransactionManager(dbClientToken, adapterClass, dbClient, config.defaultPropagation),
             },
         );
 
@@ -236,119 +256,67 @@ export class VSRepositoryModule {
     }
 
     /**
-     * Provides the adapter of an entity under its name, to inject with `@InjectAdapter(entityName)`.
-     * A module can provide several, one per entity.
+     * Registers an adapter for a feature module, using the db client and adapter class of the
+     * selected context. The adapter is transaction-aware, so repositories using it participate in
+     * active transactions.
      *
-     * The adapter is created with the db client of the context and is transaction-aware, so
-     * `@Transactional()` works with the repositories that use it.
+     * Set `entityName` to register a named adapter, which can be injected with
+     * `@InjectAdapter(entityName)` or selected through `VSRepositoryBase` options. Omit it to
+     * register the unnamed adapter, injectable with `@InjectAdapter()` or `VSRepoAdapter`.
+     * `contextName` selects a non-default context registered through `forRoot()` or `forRootAsync()`.
      *
-     * @param entityName Name of the entity, used to inject its adapter.
-     * @param config Constructor config of the adapter (e.g. `{ modelName, pkName }` for Prisma).
-     * @param contextName Context to use. Omit it for the default context.
+     * The `config` is passed to the adapter constructor. When the context uses `lazyConfig`, its
+     * `adapterConfig` is merged first and this feature's `config` takes precedence.
+     *
+     * @param options Adapter config and optional entity and context names.
      *
      * @example
      * ```typescript
-     * VSRepositoryModule.forFeature<Prisma7Adapter<User>>("User", { modelName: "user", pkName: "id" }, "reporting")
+     * VSRepositoryModule.forFeature<Prisma7Adapter<User>>({
+     *     entityName: "User",
+     *     config: { modelName: "user", pkName: "id" },
+     * });
+     *
+     * VSRepositoryModule.forFeature<Prisma7Adapter<User>>({
+     *     config: { modelName: "user", pkName: "id" },
+     * });
      * ```
      *
      * @publicApi
      */
-    static forFeature<T extends VSRepoAdapter>(
-        entityName: string,
-        config: NonNullable<T["configType"]>,
-        contextName?: string,
-    ): DynamicModule;
-    /**
-     * Provides the **unnamed** adapter of the module, to inject with `@InjectAdapter()` or as
-     * `VSRepoAdapter`. A module can have only one: use `forFeature(entityName, config)` for modules
-     * with several entities.
-     *
-     * The adapter is created with the db client of the context and is transaction-aware, so
-     * `@Transactional()` works with the repositories that use it.
-     *
-     * @param config Constructor config of the adapter (e.g. `{ modelName, pkName }` for Prisma).
-     * @param contextName Context to use. Omit it for the default context.
-     *
-     * @publicApi
-     */
-    static forFeature<T extends VSRepoAdapter>(
-        config: NonNullable<T["configType"]>,
-        contextName?: string,
-    ): DynamicModule;
-    static forFeature<T extends VSRepoAdapter>(
-        entityNameOrConfig: string | NonNullable<T["configType"]>,
-        configOrContextName?: NonNullable<T["configType"]> | string,
-        contextName?: string,
-    ): DynamicModule {
+    static forFeature<T extends VSRepoAdapter>(options: VSRepositoryModuleFeatureOptions<T>): DynamicModule {
         const providers: Provider[] = [];
         const exports = [];
 
-        if (typeof entityNameOrConfig === "string") {
-            if (!configOrContextName) throw new Error("The config param must be provided.");
-            if (typeof configOrContextName === "string") throw new Error("The contextName param must be the last.");
+        const adapterToken = getAdapterToken(options.entityName, options.contextName);
+        const adapterClassToken = getAdapterClassToken(options.contextName);
+        const dbClientToken = getDbClientToken(options.contextName);
+        const VSRepoModuleOptionsToken = getVSRepoModuleOptionsToken(options.contextName);
+        const transactionManagerToken = getTransactionManagerToken(options.contextName);
 
-            const adapterToken = getAdapterToken(entityNameOrConfig, contextName);
-            const adapterClassToken = getAdapterClassToken(contextName);
-            const dbClientToken = getDbClientToken(contextName);
-            const VSRepoModuleOptionsToken = getVSRepoModuleOptionsToken(contextName);
-            const transactionManagerToken = getTransactionManagerToken(contextName);
+        exports.push(adapterToken);
 
-            exports.push(adapterToken);
+        providers.push({
+            provide: adapterToken,
+            inject: [adapterClassToken, dbClientToken, VSRepoModuleOptionsToken, transactionManagerToken],
+            useFactory: (
+                Adapter: VSRepoAdapterConstructor,
+                dbClient: any,
+                moduleConfig: VSRepositoryModuleOptions<any>,
+                transactionManager: VSRepoTransactionManager,
+            ) => {
+                const adapter = new Adapter(
+                    dbClient,
+                    moduleConfig.adapterConfig && moduleConfig.lazyConfig
+                        ? { ...moduleConfig.adapterConfig, ...options.config }
+                        : options.config,
+                );
 
-            providers.push({
-                provide: adapterToken,
-                inject: [adapterClassToken, dbClientToken, VSRepoModuleOptionsToken, transactionManagerToken],
-                useFactory: (
-                    Adapter: VSRepoAdapterConstructor,
-                    dbClient: any,
-                    config: VSRepositoryModuleOptions<any>,
-                    transactionManager: VSRepoTransactionManager,
-                ) => {
-                    const adapter = new Adapter(
-                        dbClient,
-                        config.adapterConfig && config.lazyConfig
-                            ? { ...config.adapterConfig, ...configOrContextName }
-                            : configOrContextName,
-                    );
+                transactionManager.attach(adapter);
 
-                    transactionManager.attach(adapter);
-
-                    return adapter;
-                },
-            });
-        } else {
-            if (configOrContextName !== undefined && typeof configOrContextName !== "string")
-                throw new Error("The contextName param must be a string.");
-
-            const adapterClassToken = getAdapterClassToken(configOrContextName);
-            const dbClientToken = getDbClientToken(configOrContextName);
-            const VSRepoModuleOptionsToken = getVSRepoModuleOptionsToken(configOrContextName);
-            const transactionManagerToken = getTransactionManagerToken(configOrContextName);
-
-            exports.push(VSRepoAdapter);
-
-            providers.push({
-                provide: VSRepoAdapter,
-                inject: [adapterClassToken, dbClientToken, VSRepoModuleOptionsToken, transactionManagerToken],
-                useFactory: (
-                    Adapter: VSRepoAdapterConstructor,
-                    dbClient: any,
-                    config: VSRepositoryModuleOptions<any>,
-                    transactionManager: VSRepoTransactionManager,
-                ) => {
-                    const adapter = new Adapter(
-                        dbClient,
-                        config.adapterConfig && config.lazyConfig
-                            ? { ...config.adapterConfig, ...entityNameOrConfig }
-                            : entityNameOrConfig,
-                    );
-
-                    transactionManager.attach(adapter);
-
-                    return adapter;
-                },
-            });
-        }
+                return adapter;
+            },
+        });
 
         return {
             module: VSRepositoryModule,

@@ -4,6 +4,7 @@ import { NestFactory } from "@nestjs/core";
 import { VSLogLevel, VSRepository, type VSRepoAdapterConstructor } from "vsrepo";
 import type { VSRepoTransactionManager } from "./transaction-manager.js";
 import { Transactional } from "./transactional.decorator.js";
+import { VSRepoPropagation } from "./vsrepo-propagation.enum.js";
 import { getTransactionManagerToken, InjectAdapter } from "./utils.js";
 import { VSRepositoryModule } from "./vsrepository.module.js";
 
@@ -135,7 +136,7 @@ class Service {
         throw new Error("boom");
     }
 
-    @Transactional()
+    @Transactional({ propagation: VSRepoPropagation.REQUIRED })
     async nestedInner() {
         await this.users.get("1");
     }
@@ -180,9 +181,9 @@ class Service {
 
 @Module({
     imports: [
-        VSRepositoryModule.forFeature("user", {}),
-        VSRepositoryModule.forFeature("audit", {}),
-        VSRepositoryModule.forFeature("user", {}, "other"),
+        VSRepositoryModule.forFeature({ entityName: "user", config: {} }),
+        VSRepositoryModule.forFeature({ entityName: "audit", config: {} }),
+        VSRepositoryModule.forFeature({ entityName: "user", config: {}, contextName: "other" }),
     ],
     providers: [UserRepository, AuditRepository, OtherRepository, Service],
 })

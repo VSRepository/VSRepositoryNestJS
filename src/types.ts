@@ -8,6 +8,7 @@ import type {
     VSRepository,
     VSRepoTransactionOptions,
 } from "vsrepo";
+import type { VSRepoPropagation } from "./vsrepo-propagation.enum.js";
 
 /**
  * Options of `VSRepositoryModule.forRoot()`. Besides the fields below, it accepts every
@@ -41,6 +42,13 @@ export interface VSRepositoryModuleOptions<T extends VSRepoAdapterConstructor> e
      * @default false
      */
     lazyConfig?: boolean;
+    /**
+     * Propagation used by `@Transactional()` and `VSRepoTransactionManager.run()` of this context
+     * when the call doesn't pass `propagation`.
+     *
+     * @default VSRepoPropagation.NESTED
+     */
+    defaultPropagation?: VSRepoPropagation | `${VSRepoPropagation}`;
 }
 
 /**
@@ -95,12 +103,27 @@ export interface VSRepositoryModuleAsyncOptions<T extends VSRepoAdapterConstruct
 }
 
 /**
- * Options of `@Transactional()`: the `VSRepoTransactionOptions` of the transaction plus
- * the context it runs in.
+ * Options of `VSRepoTransactionManager.run()`: the `VSRepoTransactionOptions` of the transaction
+ * (except `db`, which the manager chooses from the propagation) plus its propagation.
  *
  * @publicApi
  */
-export interface TransactionalOptions extends VSRepoTransactionOptions {
+export interface TransactionRunOptions extends Omit<VSRepoTransactionOptions, "db"> {
+    /**
+     * What to do when the context already has an active transaction, and when it doesn't.
+     *
+     * @default The `defaultPropagation` of the context, which is `VSRepoPropagation.NESTED` unless changed.
+     */
+    propagation?: VSRepoPropagation | `${VSRepoPropagation}`;
+}
+
+/**
+ * Options of `@Transactional()`: the options of `VSRepoTransactionManager.run()` plus the context
+ * it runs in.
+ *
+ * @publicApi
+ */
+export interface TransactionalOptions extends TransactionRunOptions {
     /** Context whose repositories take part in the transaction. Defaults to the default context. */
     contextName?: string;
 }
@@ -131,8 +154,8 @@ export interface VSRepositoryBaseConstructor<E, PK, Orm extends VSRepoOrmTypes =
  */
 export type VSRepositoryBaseOptions<T, K> = Omit<Partial<VSRepoConfig<T, K>>, "adapter"> & {
     /**
-     * Name the adapter was given in `forFeature(entityName, config)`. Omit it to inject the unnamed
-     * adapter of `forFeature(config)`.
+     * Name the adapter was given in `forFeature({ entityName, config })`. Omit it to inject the
+     * unnamed adapter of `forFeature({ config })`.
      */
     entityName?: string;
     /**
@@ -140,3 +163,23 @@ export type VSRepositoryBaseOptions<T, K> = Omit<Partial<VSRepoConfig<T, K>>, "a
      */
     contextName?: string;
 };
+
+/**
+ * Options for `VSRepositoryModule.forFeature()`.
+ *
+ * The adapter type parameter determines the type of `config`. Provide `entityName` to register a
+ * named adapter that can be injected by entity name, or omit it to register the context's unnamed
+ * adapter. `contextName` selects the context registered with `forRoot()` or `forRootAsync()`.
+ *
+ * @template T Adapter type registered by `forRoot()`.
+ *
+ * @publicApi
+ */
+export interface VSRepositoryModuleFeatureOptions<T extends VSRepoAdapter> {
+    /** Constructor config for this adapter, typed from `T["configType"]`. */
+    config: NonNullable<T["configType"]>;
+    /** Optional entity name used to register and inject this adapter. */
+    entityName?: string;
+    /** Optional context name. Omit it to use the default context. */
+    contextName?: string;
+}

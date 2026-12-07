@@ -6,6 +6,44 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [0.1.2] - 2026-12-07
+
+### Added
+
+- `propagation` option for `@Transactional()` and `VSRepoTransactionManager.run()`, with the new `VSRepoPropagation` enum (`REQUIRED`, `REQUIRES_NEW`, `NESTED`, `SUPPORTS`, `MANDATORY`, `NEVER`, `NOT_SUPPORTED`, the same names and meanings as MikroORM's), also accepted as a string. The default is `NESTED`, as in MikroORM, which opens a nested transaction (save point) by passing the active transaction as `db` to the adapter's static `execInTransaction()`, so the adapter must open a nested transaction when it receives a transaction there
+- `defaultPropagation` option in `forRoot()`/`forRootAsync()`: the propagation of the `@Transactional()` and `manager.run()` calls of the context that don't pass their own (`NESTED` when omitted). Use `REQUIRED` with an adapter that can't open save points. It is not part of the `VSRepoGlobalConfig` given to `VSRepository`, and an unknown value fails when the module initializes. `VSRepoTransactionManager` takes it as its fourth constructor argument
+- `TransactionRunOptions` type: the options of `VSRepoTransactionManager.run()` (`VSRepoTransactionOptions` without `db`, plus `propagation`). `TransactionalOptions` now extends it
+
+### Changed
+
+- **BREAKING:** a `@Transactional()` method called inside another one now opens a save point (`NESTED`, the new default) instead of joining the active transaction. Set `defaultPropagation: VSRepoPropagation.REQUIRED` in `forRoot()`/`forRootAsync()` to keep the previous behavior, or `propagation: VSRepoPropagation.REQUIRED` in a single method
+- `repository.transaction(fn, { db })` called inside a `@Transactional` scope no longer joins the active transaction: the call goes to the adapter, which opens the transaction on that `db` (a nested one when it is the active transaction). Without `db` it still joins
+- `run()` only requires the adapter's `execInTransaction()` when it has to open a transaction, so `SUPPORTS`, `MANDATORY`, `NEVER`, `NOT_SUPPORTED` and joining an active transaction work with any adapter
+
+### Documentation
+
+- Documented the propagation, nested transactions with `repository.transaction()` and the updated `execInTransaction(db, fn, options)` contract in the README (EN and pt-BR), and added unit tests for every propagation
+
+## [0.1.2] - 2026-12-07 (Português)
+
+### Adicionado
+
+- Option `propagation` no `@Transactional()` e no `VSRepoTransactionManager.run()`, com o novo enum `VSRepoPropagation` (`REQUIRED`, `REQUIRES_NEW`, `NESTED`, `SUPPORTS`, `MANDATORY`, `NEVER`, `NOT_SUPPORTED`, os mesmos nomes e significados do MikroORM), aceita também como string. O padrão é `NESTED`, como no MikroORM, que abre uma transação aninhada (save point) passando a transação ativa como `db` ao `execInTransaction()` estático do adapter, então o adapter precisa abrir uma transação aninhada quando recebe uma transação ali
+- Option `defaultPropagation` no `forRoot()`/`forRootAsync()`: a propagation das chamadas de `@Transactional()` e `manager.run()` do contexto que não passam a própria (`NESTED` quando omitida). Use `REQUIRED` com um adapter que não abre save points. Ela não faz parte do `VSRepoGlobalConfig` repassado ao `VSRepository`, e um valor desconhecido falha quando o módulo inicializa. O `VSRepoTransactionManager` a recebe como quarto argumento do construtor
+- Tipo `TransactionRunOptions`: as options do `VSRepoTransactionManager.run()` (`VSRepoTransactionOptions` sem o `db`, mais `propagation`). O `TransactionalOptions` agora o estende
+
+### Alterado
+
+- **BREAKING:** um método `@Transactional()` chamado dentro de outro agora abre um save point (`NESTED`, o novo padrão) em vez de participar da transação ativa. Defina `defaultPropagation: VSRepoPropagation.REQUIRED` no `forRoot()`/`forRootAsync()` para manter o comportamento anterior, ou `propagation: VSRepoPropagation.REQUIRED` em um único método
+- O `repository.transaction(fn, { db })` chamado dentro de um escopo `@Transactional` não participa mais da transação ativa: a chamada vai ao adapter, que abre a transação nesse `db` (uma aninhada quando ele é a transação ativa). Sem `db`, continua participando
+- O `run()` só exige o `execInTransaction()` do adapter quando precisa abrir uma transação, então `SUPPORTS`, `MANDATORY`, `NEVER`, `NOT_SUPPORTED` e participar de uma transação ativa funcionam com qualquer adapter
+
+### Documentação
+
+- Documentadas a propagation, as transações aninhadas com `repository.transaction()` e o contrato atualizado do `execInTransaction(db, fn, options)` no README (EN e pt-BR), e adicionados testes unitários para cada propagation
+
+---
+
 ## [0.1.1] - 2026-11-29
 
 ### Changed

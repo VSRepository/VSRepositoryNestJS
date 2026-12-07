@@ -8,8 +8,8 @@ import { VSRepoAdapter } from "vsrepo";
  * an `entityName` it is the token of that named adapter; without it, the `VSRepoAdapter` class,
  * which is the token of the unnamed adapter.
  *
- * @param entityName Name given to the entity in `forFeature(entityName, config)`. Omit it to get
- * the unnamed adapter's token.
+ * @param entityName Name given to the entity in `forFeature({ entityName, config })`. Omit it to
+ * get the unnamed adapter's token.
  * @param contextName Context the adapter belongs to. Omit it for the default context.
  *
  * @publicApi
@@ -20,14 +20,14 @@ export function getAdapterToken(entityName?: string, contextName?: string): stri
 
 /**
  * Parameter decorator that injects the **unnamed** adapter of the module, provided by
- * `VSRepositoryModule.forFeature(config)` (the `VSRepoAdapter` token).
+ * `VSRepositoryModule.forFeature({ config })` (the `VSRepoAdapter` token).
  *
  * @publicApi
  */
 export function InjectAdapter(): ReturnType<typeof Inject>;
 /**
  * Parameter decorator that injects the adapter of an entity, as provided by
- * `VSRepositoryModule.forFeature(entityName, config, contextName)`.
+ * `VSRepositoryModule.forFeature({ entityName, config, contextName })`.
  *
  * @param entityName Name given to the entity in `forFeature`.
  * @param contextName Context the adapter belongs to. Omit it for the default context.
