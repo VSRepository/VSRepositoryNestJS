@@ -52,17 +52,19 @@ Ele é agnóstico de ORM, como o próprio VSRepository: funciona com qualquer `V
 
 ## Instalação
 
-```bash
-npm install @vsrepo/nestjs vsrepo@dev
-```
+Enquanto o VSRepository v3 está em desenvolvimento, instale todos os pacotes do VSRepository com a dist-tag `dev`: o core, este módulo e o adapter do seu ORM.
 
-Você também precisa de um adapter para o seu ORM. Com Prisma 7:
+Com Prisma 7:
 
 ```bash
-npm install @vsrepo/prisma7-adapter@dev
+npm install @vsrepo/nestjs@dev vsrepo@dev @vsrepo/prisma7-adapter@dev
 ```
 
-Enquanto o VSRepository v3 está em desenvolvimento, instale o `vsrepo` e o adapter com a tag `dev`.
+Com MikroORM:
+
+```bash
+npm install @vsrepo/nestjs@dev vsrepo@dev @vsrepo/mikro-orm-adapter@dev
+```
 
 ## Uso básico
 
@@ -356,10 +358,18 @@ Opções: `propagation` (veja [Propagation](#propagation)), `isolationLevel`, `t
 A generic tipa o `adapterOptions`: o `@Transactional<T>()` recebe a mesma generic `OrmTypes` do `VSRepository`, e o `VSRepoTransactionManager<T>` também. É só de compilação; omita-a e o `adapterOptions` é `any`.
 
 ```typescript
+import type { Prisma7OrmTypes } from "@vsrepo/prisma7-adapter";
+import { Transactional } from "@vsrepo/nestjs";
+import type { PrismaClient } from "./generated/prisma/client";
+
 type MyOrmTypes = Prisma7OrmTypes<PrismaClient>;
 
-@Transactional<MyOrmTypes>({ adapterOptions: { maxWait: 5_000 } })
-async checkout(dto: CheckoutDto) { /* ... */ }
+class OrderService {
+    @Transactional<MyOrmTypes>({ adapterOptions: { maxWait: 5_000 } })
+    async checkout(dto: CheckoutDto) {
+        /* ... */
+    }
+}
 ```
 
 ### Como funciona
