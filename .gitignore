@@ -18,3 +18,5 @@ teste.ts
 
 skills-lock.json
 vsrepo-*.tgz
+
+*.patch

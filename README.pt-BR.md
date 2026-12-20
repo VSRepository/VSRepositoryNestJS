@@ -25,6 +25,7 @@ Ele é agnóstico de ORM, como o próprio VSRepository: funciona com qualquer `V
 
 - [Instalação](#instalação)
 - [Uso básico](#uso-básico)
+- [Vindo do Spring Data JPA](#vindo-do-spring-data-jpa)
 - [Registrando o módulo](#registrando-o-módulo)
     - [`forRoot`](#forroot)
     - [`forRootAsync`](#forrootasync)
@@ -43,6 +44,8 @@ Ele é agnóstico de ORM, como o próprio VSRepository: funciona com qualquer `V
     - [`VSRepoTransactionManager`](#vsrepotransactionmanager)
 - [Helpers de injeção](#helpers-de-injeção)
 - [Requisitos](#requisitos)
+- [Contribuindo](#contribuindo)
+- [Segurança](#segurança)
 - [Licença](#licença)
 
 ---
@@ -56,7 +59,7 @@ npm install @vsrepo/nestjs vsrepo@dev
 Você também precisa de um adapter para o seu ORM. Com Prisma 7:
 
 ```bash
-npm install @prisma/client @vsrepo/prisma7-adapter@dev
+npm install @vsrepo/prisma7-adapter@dev
 ```
 
 Enquanto o VSRepository v3 está em desenvolvimento, instale o `vsrepo` e o adapter com a tag `dev`.
@@ -119,6 +122,32 @@ export class UserService {
     }
 }
 ```
+
+## Vindo do Spring Data JPA
+
+A maioria dos conceitos tem um equivalente direto:
+
+| Spring Data JPA                                              | `@vsrepo/nestjs`                                                                                                      |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| `DataSource` + `@EnableJpaRepositories`                      | `VSRepositoryModule.forRoot({ adapter, dbClient })`                                                                   |
+| Mapeamento com `@Entity`                                     | O schema do próprio ORM (ex.: o schema do Prisma), mais `forFeature({ entityName, config })`                          |
+| `interface UserRepository extends JpaRepository<User, Long>` | `class UserRepository extends VSRepositoryBase<User, string>({ entityName: "User" })`                                 |
+| Derived queries (`findByEmailAndActive`)                     | `@DynamicMethod() declare findByEmailAndActive: ...`                                                                  |
+| `@Query(nativeQuery = true)` + `@Modifying`                  | `@QueryMethod("...", { modifying: true })` (SQL puro com placeholders `?1`, `?2`; não existe JPQL)                    |
+| `save`, `findById`, `findAll`, `deleteById`                  | `save`, `get`, `find`, `remove` (veja a [documentação do VSRepository](https://github.com/VSRepository/VSRepository)) |
+| Vários `DataSource`s                                         | Vários `forRoot` com `contextName`                                                                                    |
+| `@Transactional`                                             | `@Transactional()`                                                                                                    |
+| `Propagation.*`                                              | `VSRepoPropagation.*`, com os mesmos nomes e significados                                                             |
+| `TransactionTemplate.execute()`                              | `VSRepoTransactionManager.run()`                                                                                      |
+
+As diferenças que importam:
+
+- **Os repositories não são descobertos.** Não há scan de classpath: cada repository é uma classe listada em `providers`, e cada entidade ganha um `forFeature` no seu módulo.
+- **Repositories são classes, não interfaces.** As derived queries são campos `declare` com `@DynamicMethod()`, então você mesmo tipa as assinaturas, e pode adicionar métodos comuns ao lado delas.
+- **A propagation padrão é `NESTED`, não `REQUIRED`.** Um método `@Transactional` chamado dentro de outro abre um save point por padrão. Use `defaultPropagation: VSRepoPropagation.REQUIRED` no `forRoot` para ter o comportamento do Spring (veja [Mudando o padrão](#mudando-o-padrão)).
+- **Qualquer erro faz rollback.** Não há distinção entre checked/unchecked nem `rollbackFor`/`noRollbackFor`: se o método lançar um erro, a transação sofre rollback.
+- **Auto-invocação funciona.** O `@Transactional()` envolve o próprio método em vez de passar por um proxy, então `this.outroMetodo()` respeita o decorator de `outroMetodo`.
+- **O contexto de persistência vem do ORM.** O VSRepository em si não rastreia as entidades que retorna, então com um ORM como o Prisma, carregue relações explicitamente com `relations` e grave alterações com `save`/`patch`/`update`. Se você quer o que o `EntityManager` do JPA oferece (identity map, Unit of Work, dirty checking, `Reference`/`Collection` lazy), use o [`@vsrepo/mikro-orm-adapter`](https://github.com/VSRepository/VSRepoMikroOrmAdapter): ele lê e grava pelo `EntityManager` do Mikro ORM e, como o `@Transactional` abre a transação com `em.transactional()`, as entidades carregadas dentro do método e alteradas em memória recebem flush no commit, igual no Spring.
 
 ## Registrando o módulo
 
@@ -194,7 +223,7 @@ VSRepositoryModule.forFeature<Prisma7Adapter<User>>({
 
 A generic é **só de compilação**: em runtime a classe do adapter continua vindo do `forRoot`, e o `config` é repassado sem alteração. Ele também funciona na forma sem nome: `forFeature<Prisma7Adapter<User>>({ config: { modelName: "user", pkName: "id" } })`.
 
-Se você omitir, o TypeScript cai na restrição, `VSRepoAdapter`, cujo `configType` é `any`.
+Se você omitir, `configType` é `any`.
 
 ## Repositories
 
@@ -475,10 +504,18 @@ No contexto padrão o manager é fornecido sob a própria classe `VSRepoTransact
 
 - Node.js `>=22`
 - `@nestjs/common` e `@nestjs/core` `^11.0.5 || ^12.0.0`
-- `vsrepo` `^3.0.0-dev.9`
+- `vsrepo` `^3.0.0-dev.11`
 - Um adapter para o seu banco, como o [`@vsrepo/prisma7-adapter`](https://github.com/VSRepository/VSRepoPrisma7Adapter)
 - Para usar o `@Transactional`, um adapter que implemente o `execInTransaction` estático; para o `NESTED` padrão, um que também abra uma transação aninhada quando recebe uma transação como `db` (senão, defina `defaultPropagation` como `REQUIRED`)
 - `experimentalDecorators` habilitado no seu `tsconfig.json`
+
+## Contribuindo
+
+Contribuições são bem-vindas — bug reports, features e documentação. Veja o [CONTRIBUTING.pt-BR.md](./CONTRIBUTING.pt-BR.md) para as regras de escopo (este módulo vs. o [core do VSRepository](https://github.com/VSRepository/VSRepository) e os adapters), como configurar o projeto e como abrir um pull request.
+
+## Segurança
+
+Por favor, não abra uma issue pública para uma vulnerabilidade. Veja o [SECURITY.pt-BR.md](./SECURITY.pt-BR.md) para saber como reportar em privado.
 
 ## Licença
 

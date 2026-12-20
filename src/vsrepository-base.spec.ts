@@ -46,7 +46,7 @@ class FakeAdapter {
 
 const FakeAdapterClass = FakeAdapter as unknown as VSRepoAdapterConstructor;
 
-const quiet = { logLevel: VSLogLevel.NONE };
+const quiet = { logLevel: VSLogLevel.NONE, validateDynamicMethods: false };
 
 /**
  * Boots an app with a default context (and, optionally, an "other" one). `abortOnError: false`

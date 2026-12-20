@@ -138,11 +138,6 @@ export class VSRepoTransactionManager<T extends VSRepoOrmTypes = VSRepoOrmTypes>
      *     await this.usersRepository.create(user);
      *     await this.auditRepository.create(entry);
      * });
-     *
-     * // a failure here rolls back only what `fn` did, not the active transaction
-     * await this.transactionManager.run(() => this.auditRepository.create(entry), {
-     *     propagation: VSRepoPropagation.NESTED,
-     * });
      * ```
      */
     async run<R>(fn: () => R | Promise<R>, options: TransactionRunOptions<T> = {}): Promise<R> {
