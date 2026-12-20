@@ -16,6 +16,10 @@ All notable changes to this project will be documented in this file.
 
 - Documented the generic of `@Transactional()` and `VSRepoTransactionManager` in the README (EN and pt-BR)
 
+### Changed
+
+- Updated the `vsrepo` peer dependency to `^3.0.0-dev.11`
+
 ## [Unreleased] (Português)
 
 ### Adicionado
@@ -25,6 +29,10 @@ All notable changes to this project will be documented in this file.
 ### Documentação
 
 - Documentada a generic do `@Transactional()` e do `VSRepoTransactionManager` no README (EN e pt-BR)
+
+### Alterado
+
+- Atualizada a peer dependency `vsrepo` para `^3.0.0-dev.11`
 
 ---
 

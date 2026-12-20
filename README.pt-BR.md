@@ -56,7 +56,7 @@ npm install @vsrepo/nestjs vsrepo@dev
 Você também precisa de um adapter para o seu ORM. Com Prisma 7:
 
 ```bash
-npm install @prisma/client @vsrepo/prisma7-adapter@dev
+npm install @vsrepo/prisma7-adapter@dev
 ```
 
 Enquanto o VSRepository v3 está em desenvolvimento, instale o `vsrepo` e o adapter com a tag `dev`.
@@ -194,7 +194,7 @@ VSRepositoryModule.forFeature<Prisma7Adapter<User>>({
 
 A generic é **só de compilação**: em runtime a classe do adapter continua vindo do `forRoot`, e o `config` é repassado sem alteração. Ele também funciona na forma sem nome: `forFeature<Prisma7Adapter<User>>({ config: { modelName: "user", pkName: "id" } })`.
 
-Se você omitir, o TypeScript cai na restrição, `VSRepoAdapter`, cujo `configType` é `any`.
+Se você omitir, `configType` é `any`.
 
 ## Repositories
 
@@ -475,7 +475,7 @@ No contexto padrão o manager é fornecido sob a própria classe `VSRepoTransact
 
 - Node.js `>=22`
 - `@nestjs/common` e `@nestjs/core` `^11.0.5 || ^12.0.0`
-- `vsrepo` `^3.0.0-dev.9`
+- `vsrepo` `^3.0.0-dev.11`
 - Um adapter para o seu banco, como o [`@vsrepo/prisma7-adapter`](https://github.com/VSRepository/VSRepoPrisma7Adapter)
 - Para usar o `@Transactional`, um adapter que implemente o `execInTransaction` estático; para o `NESTED` padrão, um que também abra uma transação aninhada quando recebe uma transação como `db` (senão, defina `defaultPropagation` como `REQUIRED`)
 - `experimentalDecorators` habilitado no seu `tsconfig.json`
