@@ -159,13 +159,13 @@ export class VSRepositoryModule {
      * @example
      * ```typescript
      * VSRepositoryModule.forRootAsync({
-     *     imports: [ConfigModule],
-     *     inject: [ConfigService],
-     *     useFactory: (config: ConfigService) => ({
+     *     imports: [PrismaModule],
+     *     inject: [PrismaService],
+     *     useFactory: (prisma: PrismaService) => ({
      *         adapter: Prisma7Adapter,
-     *         dbClient: new PrismaClient({ adapter: new PrismaPg(config.getOrThrow("DATABASE_URL")) }),
+     *         dbClient: prisma,
      *     }),
-     * })
+     * });
      * ```
      *
      * @publicApi

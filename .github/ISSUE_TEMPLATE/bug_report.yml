@@ -1,0 +1,102 @@
+name: Bug report / Relatar um bug
+description: Something in the NestJS module doesn't behave as documented. / Algo no módulo NestJS não se comporta como documentado.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+    - type: markdown
+      attributes:
+          value: |
+              Thanks for taking the time to report a bug! English or Portuguese, whichever you prefer. / Obrigado por reportar! Pode escrever em português ou inglês.
+
+              Before opening the issue, please check that:
+              - it is not already reported in the [open issues](https://github.com/VSRepository/VSRepositoryNestJS/issues);
+              - it belongs to the **NestJS module**. A problem in the repository class, the decorators, dynamic methods or query builders belongs to the [core](https://github.com/VSRepository/VSRepository/issues/new/choose) instead, and one that only happens with a single ORM may belong to its adapter. See [Scope: this module vs. the core and the adapters](https://github.com/VSRepository/VSRepositoryNestJS/blob/main/CONTRIBUTING.md#scope-this-module-vs-the-core-and-the-adapters).
+              - it is **not a security vulnerability**. Those must be reported privately, see the [security policy](https://github.com/VSRepository/VSRepositoryNestJS/blob/main/SECURITY.md).
+    - type: dropdown
+      id: area
+      attributes:
+          label: Where does the problem seem to be?
+          options:
+              - NestJS module (@vsrepo/nestjs)
+              - Core (vsrepo)
+              - An adapter (Prisma 7, Mikro ORM...)
+              - Not sure
+              - Documentation
+      validations:
+          required: true
+    - type: input
+      id: adapter-version
+      attributes:
+          label: "@vsrepo/nestjs version"
+          placeholder: "0.1.2"
+      validations:
+          required: true
+    - type: input
+      id: vsrepo-version
+      attributes:
+          label: VSRepository (vsrepo) version
+          placeholder: "3.0.0-dev.11"
+      validations:
+          required: true
+    - type: input
+      id: nestjs-version
+      attributes:
+          label: NestJS version
+          description: The version of `@nestjs/common` and `@nestjs/core`.
+          placeholder: "11.1.6"
+      validations:
+          required: true
+    - type: input
+      id: adapter
+      attributes:
+          label: Adapter and its version
+          description: The adapter you pass to the module, and the ORM it wraps.
+          placeholder: "@vsrepo/prisma7-adapter 2.0.0-dev.8"
+      validations:
+          required: true
+    - type: input
+      id: node
+      attributes:
+          label: Node.js version
+          placeholder: "22.12.0"
+      validations:
+          required: true
+    - type: textarea
+      id: expected
+      attributes:
+          label: What did you expect to happen?
+      validations:
+          required: true
+    - type: textarea
+      id: actual
+      attributes:
+          label: What happened instead?
+      validations:
+          required: true
+    - type: textarea
+      id: reproduction
+      attributes:
+          label: Minimal reproduction
+          description: The module setup (`forRoot`/`forRootAsync`/`forFeature`), the repository or service and the call that misbehaves — for a transaction problem, include the `@Transactional` options. A link to a minimal repository also works.
+          render: typescript
+      validations:
+          required: true
+    - type: textarea
+      id: error
+      attributes:
+          label: Full error
+          description: Include the stack and any `VSRepoAdapterError` / `AdapterErrorCode`. Setting `logLevel` to `VSLogLevel.DEBUG` also logs what the adapter is doing.
+          render: shell
+    - type: textarea
+      id: context
+      attributes:
+          label: Additional context
+    - type: checkboxes
+      id: checks
+      attributes:
+          label: Checklist
+          options:
+              - label: I searched the existing issues and this one is not reported yet.
+                required: true
+              - label: This is not a security vulnerability.
+                required: true

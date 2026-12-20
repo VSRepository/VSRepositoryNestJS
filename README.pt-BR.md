@@ -43,6 +43,8 @@ Ele é agnóstico de ORM, como o próprio VSRepository: funciona com qualquer `V
     - [`VSRepoTransactionManager`](#vsrepotransactionmanager)
 - [Helpers de injeção](#helpers-de-injeção)
 - [Requisitos](#requisitos)
+- [Contribuindo](#contribuindo)
+- [Segurança](#segurança)
 - [Licença](#licença)
 
 ---
@@ -479,6 +481,14 @@ No contexto padrão o manager é fornecido sob a própria classe `VSRepoTransact
 - Um adapter para o seu banco, como o [`@vsrepo/prisma7-adapter`](https://github.com/VSRepository/VSRepoPrisma7Adapter)
 - Para usar o `@Transactional`, um adapter que implemente o `execInTransaction` estático; para o `NESTED` padrão, um que também abra uma transação aninhada quando recebe uma transação como `db` (senão, defina `defaultPropagation` como `REQUIRED`)
 - `experimentalDecorators` habilitado no seu `tsconfig.json`
+
+## Contribuindo
+
+Contribuições são bem-vindas — bug reports, features e documentação. Veja o [CONTRIBUTING.pt-BR.md](./CONTRIBUTING.pt-BR.md) para as regras de escopo (este módulo vs. o [core do VSRepository](https://github.com/VSRepository/VSRepository) e os adapters), como configurar o projeto e como abrir um pull request.
+
+## Segurança
+
+Por favor, não abra uma issue pública para uma vulnerabilidade. Veja o [SECURITY.pt-BR.md](./SECURITY.pt-BR.md) para saber como reportar em privado.
 
 ## Licença
 

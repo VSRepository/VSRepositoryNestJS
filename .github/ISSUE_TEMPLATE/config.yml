@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+    - name: Report a security vulnerability / Reportar uma vulnerabilidade
+      url: https://github.com/VSRepository/VSRepositoryNestJS/blob/main/SECURITY.md
+      about: Please do not open a public issue for vulnerabilities. Report them privately. / Não abra uma issue pública para vulnerabilidades.
+    - name: Issue in the VSRepository core / Problema no core do VSRepository
+      url: https://github.com/VSRepository/VSRepository/issues/new/choose
+      about: Problems in the repository class, decorators, dynamic methods or query builders belong to the core. Problems that only happen with one ORM may belong to its adapter. / Problemas na classe do repository, decorators, métodos dinâmicos ou query builders pertencem ao core. Problemas que só acontecem com um ORM podem pertencer ao adapter dele.
+    - name: Documentation / Documentação
+      url: https://github.com/VSRepository/VSRepositoryNestJS#readme
+      about: The module's README, in English and Portuguese. / O README do módulo, em inglês e português.

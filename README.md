@@ -43,6 +43,8 @@ It is ORM-agnostic, like VSRepository itself: it works with any `VSRepoAdapter`.
     - [`VSRepoTransactionManager`](#vsrepotransactionmanager)
 - [Injection helpers](#injection-helpers)
 - [Requirements](#requirements)
+- [Contributing](#contributing)
+- [Security](#security)
 - [License](#license)
 
 ---
@@ -479,6 +481,14 @@ In the default context the manager is provided under the `VSRepoTransactionManag
 - An adapter for your database, such as [`@vsrepo/prisma7-adapter`](https://github.com/VSRepository/VSRepoPrisma7Adapter)
 - To use `@Transactional`, an adapter that implements the static `execInTransaction`; for the default `NESTED`, one that also opens a nested transaction when it receives a transaction as `db` (otherwise, set `defaultPropagation` to `REQUIRED`)
 - `experimentalDecorators` enabled in your `tsconfig.json`
+
+## Contributing
+
+Contributions are welcome — bug reports, features and documentation alike. See [CONTRIBUTING.md](./CONTRIBUTING.md) for the scope rules (this module vs. the [VSRepository core](https://github.com/VSRepository/VSRepository) and the adapters), how to set up the project and how to open a pull request.
+
+## Security
+
+Please don't open a public issue for a vulnerability. See [SECURITY.md](./SECURITY.md) for how to report it privately.
 
 ## License
 
