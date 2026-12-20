@@ -25,6 +25,7 @@ It is ORM-agnostic, like VSRepository itself: it works with any `VSRepoAdapter`.
 
 - [Installation](#installation)
 - [Basic usage](#basic-usage)
+- [Coming from Spring Data JPA](#coming-from-spring-data-jpa)
 - [Registering the module](#registering-the-module)
     - [`forRoot`](#forroot)
     - [`forRootAsync`](#forrootasync)
@@ -121,6 +122,32 @@ export class UserService {
     }
 }
 ```
+
+## Coming from Spring Data JPA
+
+Most concepts map one to one:
+
+| Spring Data JPA                                         | `@vsrepo/nestjs`                                                                                      |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `DataSource` + `@EnableJpaRepositories`                 | `VSRepositoryModule.forRoot({ adapter, dbClient })`                                                   |
+| `@Entity` mapping                                       | Your ORM's own schema (e.g. the Prisma schema), plus `forFeature({ entityName, config })`             |
+| `interface UserRepository extends JpaRepository<User, Long>` | `class UserRepository extends VSRepositoryBase<User, string>({ entityName: "User" })`            |
+| Derived queries (`findByEmailAndActive`)                | `@DynamicMethod() declare findByEmailAndActive: ...`                                                  |
+| `@Query(nativeQuery = true)` + `@Modifying`             | `@QueryMethod("...", { modifying: true })` (raw SQL with `?1`, `?2` placeholders; there is no JPQL)   |
+| `save`, `findById`, `findAll`, `deleteById`             | `save`, `get`, `find`, `remove` (see the [VSRepository docs](https://github.com/VSRepository/VSRepository)) |
+| Several `DataSource`s                                   | Several `forRoot` calls with a `contextName`                                                          |
+| `@Transactional`                                        | `@Transactional()`                                                                                    |
+| `Propagation.*`                                         | `VSRepoPropagation.*`, same names and meanings                                                        |
+| `TransactionTemplate.execute()`                         | `VSRepoTransactionManager.run()`                                                                      |
+
+The differences that matter:
+
+- **Repositories are not discovered.** There is no classpath scanning: each repository is a class listed in `providers`, and each entity gets a `forFeature` in its module.
+- **Repositories are classes, not interfaces.** Derived queries are `declare` fields with `@DynamicMethod()`, so their signatures are typed by you, and you can add regular methods next to them.
+- **The default propagation is `NESTED`, not `REQUIRED`.** A `@Transactional` method called inside another one opens a save point by default. Set `defaultPropagation: VSRepoPropagation.REQUIRED` in `forRoot` to get Spring's behavior (see [Changing the default](#changing-the-default)).
+- **Any error rolls back.** There is no checked/unchecked distinction and no `rollbackFor`/`noRollbackFor`: if the method throws, the transaction rolls back.
+- **Self-invocation works.** `@Transactional()` wraps the method itself instead of going through a proxy, so `this.otherMethod()` honors the decorator of `otherMethod`.
+- **The persistence context comes from the ORM.** VSRepository itself doesn't track the entities it returns, so with an ORM like Prisma, load relations explicitly with `relations` and write changes with `save`/`patch`/`update`. If you want what JPA's `EntityManager` gives you (identity map, Unit of Work, dirty checking, lazy `Reference`/`Collection`), use [`@vsrepo/mikro-orm-adapter`](https://github.com/VSRepository/VSRepoMikroOrmAdapter): it reads and writes through Mikro ORM's `EntityManager`, and since `@Transactional` opens the transaction with `em.transactional()`, entities loaded inside the method and changed in memory are flushed on commit, just like in Spring.
 
 ## Registering the module
 
