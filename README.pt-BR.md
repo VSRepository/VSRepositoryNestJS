@@ -127,18 +127,18 @@ export class UserService {
 
 A maioria dos conceitos tem um equivalente direto:
 
-| Spring Data JPA                                         | `@vsrepo/nestjs`                                                                                      |
-| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `DataSource` + `@EnableJpaRepositories`                 | `VSRepositoryModule.forRoot({ adapter, dbClient })`                                                   |
-| Mapeamento com `@Entity`                                | O schema do próprio ORM (ex.: o schema do Prisma), mais `forFeature({ entityName, config })`          |
-| `interface UserRepository extends JpaRepository<User, Long>` | `class UserRepository extends VSRepositoryBase<User, string>({ entityName: "User" })`            |
-| Derived queries (`findByEmailAndActive`)                | `@DynamicMethod() declare findByEmailAndActive: ...`                                                  |
-| `@Query(nativeQuery = true)` + `@Modifying`             | `@QueryMethod("...", { modifying: true })` (SQL puro com placeholders `?1`, `?2`; não existe JPQL)    |
-| `save`, `findById`, `findAll`, `deleteById`             | `save`, `get`, `find`, `remove` (veja a [documentação do VSRepository](https://github.com/VSRepository/VSRepository)) |
-| Vários `DataSource`s                                    | Vários `forRoot` com `contextName`                                                                    |
-| `@Transactional`                                        | `@Transactional()`                                                                                    |
-| `Propagation.*`                                         | `VSRepoPropagation.*`, com os mesmos nomes e significados                                             |
-| `TransactionTemplate.execute()`                         | `VSRepoTransactionManager.run()`                                                                      |
+| Spring Data JPA                                              | `@vsrepo/nestjs`                                                                                                      |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| `DataSource` + `@EnableJpaRepositories`                      | `VSRepositoryModule.forRoot({ adapter, dbClient })`                                                                   |
+| Mapeamento com `@Entity`                                     | O schema do próprio ORM (ex.: o schema do Prisma), mais `forFeature({ entityName, config })`                          |
+| `interface UserRepository extends JpaRepository<User, Long>` | `class UserRepository extends VSRepositoryBase<User, string>({ entityName: "User" })`                                 |
+| Derived queries (`findByEmailAndActive`)                     | `@DynamicMethod() declare findByEmailAndActive: ...`                                                                  |
+| `@Query(nativeQuery = true)` + `@Modifying`                  | `@QueryMethod("...", { modifying: true })` (SQL puro com placeholders `?1`, `?2`; não existe JPQL)                    |
+| `save`, `findById`, `findAll`, `deleteById`                  | `save`, `get`, `find`, `remove` (veja a [documentação do VSRepository](https://github.com/VSRepository/VSRepository)) |
+| Vários `DataSource`s                                         | Vários `forRoot` com `contextName`                                                                                    |
+| `@Transactional`                                             | `@Transactional()`                                                                                                    |
+| `Propagation.*`                                              | `VSRepoPropagation.*`, com os mesmos nomes e significados                                                             |
+| `TransactionTemplate.execute()`                              | `VSRepoTransactionManager.run()`                                                                                      |
 
 As diferenças que importam:
 

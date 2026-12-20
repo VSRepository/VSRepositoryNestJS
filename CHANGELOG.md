@@ -6,7 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ---
 
-## [Unreleased]
+## [0.1.3] - 2026-12-20
 
 ### Added
 
@@ -20,7 +20,7 @@ All notable changes to this project will be documented in this file.
 
 - Updated the `vsrepo` peer dependency to `^3.0.0-dev.11`
 
-## [Unreleased] (Português)
+## [0.1.3] - 2026-12-20 (Português)
 
 ### Adicionado
 

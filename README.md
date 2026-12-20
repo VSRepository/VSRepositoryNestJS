@@ -127,18 +127,18 @@ export class UserService {
 
 Most concepts map one to one:
 
-| Spring Data JPA                                         | `@vsrepo/nestjs`                                                                                      |
-| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `DataSource` + `@EnableJpaRepositories`                 | `VSRepositoryModule.forRoot({ adapter, dbClient })`                                                   |
-| `@Entity` mapping                                       | Your ORM's own schema (e.g. the Prisma schema), plus `forFeature({ entityName, config })`             |
-| `interface UserRepository extends JpaRepository<User, Long>` | `class UserRepository extends VSRepositoryBase<User, string>({ entityName: "User" })`            |
-| Derived queries (`findByEmailAndActive`)                | `@DynamicMethod() declare findByEmailAndActive: ...`                                                  |
-| `@Query(nativeQuery = true)` + `@Modifying`             | `@QueryMethod("...", { modifying: true })` (raw SQL with `?1`, `?2` placeholders; there is no JPQL)   |
-| `save`, `findById`, `findAll`, `deleteById`             | `save`, `get`, `find`, `remove` (see the [VSRepository docs](https://github.com/VSRepository/VSRepository)) |
-| Several `DataSource`s                                   | Several `forRoot` calls with a `contextName`                                                          |
-| `@Transactional`                                        | `@Transactional()`                                                                                    |
-| `Propagation.*`                                         | `VSRepoPropagation.*`, same names and meanings                                                        |
-| `TransactionTemplate.execute()`                         | `VSRepoTransactionManager.run()`                                                                      |
+| Spring Data JPA                                              | `@vsrepo/nestjs`                                                                                            |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `DataSource` + `@EnableJpaRepositories`                      | `VSRepositoryModule.forRoot({ adapter, dbClient })`                                                         |
+| `@Entity` mapping                                            | Your ORM's own schema (e.g. the Prisma schema), plus `forFeature({ entityName, config })`                   |
+| `interface UserRepository extends JpaRepository<User, Long>` | `class UserRepository extends VSRepositoryBase<User, string>({ entityName: "User" })`                       |
+| Derived queries (`findByEmailAndActive`)                     | `@DynamicMethod() declare findByEmailAndActive: ...`                                                        |
+| `@Query(nativeQuery = true)` + `@Modifying`                  | `@QueryMethod("...", { modifying: true })` (raw SQL with `?1`, `?2` placeholders; there is no JPQL)         |
+| `save`, `findById`, `findAll`, `deleteById`                  | `save`, `get`, `find`, `remove` (see the [VSRepository docs](https://github.com/VSRepository/VSRepository)) |
+| Several `DataSource`s                                        | Several `forRoot` calls with a `contextName`                                                                |
+| `@Transactional`                                             | `@Transactional()`                                                                                          |
+| `Propagation.*`                                              | `VSRepoPropagation.*`, same names and meanings                                                              |
+| `TransactionTemplate.execute()`                              | `VSRepoTransactionManager.run()`                                                                            |
 
 The differences that matter:
 
