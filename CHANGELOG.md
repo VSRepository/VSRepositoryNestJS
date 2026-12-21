@@ -6,6 +6,44 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- `provideRepository` option in `forFeature()`: also provides a `VSRepository` that uses the adapter of the feature, so a repository with no code of its own needs no class. `true` uses the `VSRepository` config of the context, a `VSRepoConfig` object is merged over it (its `mergeConfig` too, as in `VSRepositoryBase`), and `false` doesn't register the repository at all
+- `provideRepositories` option in `forRoot()`/`forRootAsync()`: turns `provideRepository` on for every `forFeature()` of the context, which can override it. When a `forFeature()` doesn't set `provideRepository` and `provideRepositories` is off, the repository token is registered but resolves to `null` (with `provideRepository: false` it isn't registered at all)
+- `@InjectVSRepository(entityName?, contextName?)` decorator and `getVSRepositoryToken(entityName?, contextName?)` token function, to inject that repository. The repository of the unnamed adapter can also be injected by type, as `VSRepository<Entity, PK>`
+- `PK` generic in `forFeature<A, PK>()` and `VSRepositoryModuleFeatureOptions<A, PK>`, which types the `pkName` of the `provideRepository` object (`Primitive` when omitted)
+- `AdapterEntity<A>` type: the entity of an adapter type, e.g. `AdapterEntity<Prisma7Adapter<User>>` is `User` (`any` when the adapter type doesn't carry its entity)
+
+### Fixed
+
+- `VSRepositoryBase`: a `mergeConfig` in its options replaced the whole `mergeConfig` of the context. It is now merged over it, so only the properties it sets are overridden, as in `VSRepository`
+
+### Documentation
+
+- Documented `provideRepository`, `provideRepositories` and `@InjectVSRepository()` in the README (EN and pt-BR)
+
+## [Unreleased] (Português)
+
+### Adicionado
+
+- Option `provideRepository` no `forFeature()`: também fornece um `VSRepository` que usa o adapter da feature, então um repository sem código próprio não precisa de classe. `true` usa a config de `VSRepository` do contexto, um objeto `VSRepoConfig` é mesclado por cima dela (o `mergeConfig` dele também, como no `VSRepositoryBase`), e `false` nem registra o repository
+- Option `provideRepositories` no `forRoot()`/`forRootAsync()`: liga o `provideRepository` para todos os `forFeature()` do contexto, que podem sobrescrevê-la. Quando um `forFeature()` não define `provideRepository` e o `provideRepositories` está desligado, o token do repository é registrado, mas resolve para `null` (com `provideRepository: false` ele nem é registrado)
+- Decorator `@InjectVSRepository(entityName?, contextName?)` e função de token `getVSRepositoryToken(entityName?, contextName?)`, para injetar esse repository. O repository do adapter sem nome também pode ser injetado pelo tipo, como `VSRepository<Entity, PK>`
+- Generic `PK` no `forFeature<A, PK>()` e no `VSRepositoryModuleFeatureOptions<A, PK>`, que tipa o `pkName` do objeto do `provideRepository` (`Primitive` quando omitida)
+- Tipo `AdapterEntity<A>`: a entidade de um tipo de adapter, por exemplo `AdapterEntity<Prisma7Adapter<User>>` é `User` (`any` quando o tipo do adapter não carrega a entidade)
+
+### Corrigido
+
+- `VSRepositoryBase`: um `mergeConfig` nas opções substituía o `mergeConfig` inteiro do contexto. Agora ele é mesclado por cima, então só as propriedades que ele define são sobrescritas, como no `VSRepository`
+
+### Documentação
+
+- Documentados o `provideRepository`, o `provideRepositories` e o `@InjectVSRepository()` no README (EN e pt-BR)
+
+---
+
 ## [0.1.3] - 2026-12-20
 
 ### Added

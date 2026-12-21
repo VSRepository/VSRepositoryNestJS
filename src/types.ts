@@ -1,5 +1,6 @@
 import type { DynamicModule, Type } from "@nestjs/common";
 import type {
+    Primitive,
     VSRepoAdapter,
     VSRepoAdapterConstructor,
     VSRepoConfig,
@@ -49,6 +50,14 @@ export interface VSRepositoryModuleOptions<T extends VSRepoAdapterConstructor> e
      * @default VSRepoPropagation.NESTED
      */
     defaultPropagation?: VSRepoPropagation | `${VSRepoPropagation}`;
+    /**
+     * When `true`, every `forFeature()` of this context also provides a `VSRepository` for its
+     * adapter, injectable with `@InjectVSRepository(entityName?, contextName?)`. A `forFeature()` can
+     * override it with its own `provideRepository`.
+     *
+     * @default false
+     */
+    provideRepositories?: boolean;
 }
 
 /**
@@ -172,21 +181,42 @@ export type VSRepositoryBaseOptions<T, K> = Omit<Partial<VSRepoConfig<T, K>>, "a
 };
 
 /**
+ * Entity type of an adapter, e.g. `AdapterEntity<Prisma7Adapter<User>>` is `User`. It is `any`
+ * when the adapter type doesn't carry its entity.
+ *
+ * @template A Adapter type.
+ *
+ * @publicApi
+ */
+export type AdapterEntity<A extends VSRepoAdapter> = A extends VSRepoAdapter<infer E> ? E : any;
+
+/**
  * Options for `VSRepositoryModule.forFeature()`.
  *
  * The adapter type parameter determines the type of `config`. Provide `entityName` to register a
  * named adapter that can be injected by entity name, or omit it to register the context's unnamed
  * adapter. `contextName` selects the context registered with `forRoot()` or `forRootAsync()`.
  *
- * @template T Adapter type registered by `forRoot()`.
+ * @template A Adapter type registered by `forRoot()`.
+ * @template PK Type of the entity's primary key value, used to type `provideRepository.pkName`.
  *
  * @publicApi
  */
-export interface VSRepositoryModuleFeatureOptions<T extends VSRepoAdapter> {
-    /** Constructor config for this adapter, typed from `T["configType"]`. */
-    config: NonNullable<T["configType"]>;
+export interface VSRepositoryModuleFeatureOptions<A extends VSRepoAdapter, PK = Primitive> {
+    /** Constructor config for this adapter, typed from `A["configType"]`. */
+    config: NonNullable<A["configType"]>;
     /** Optional entity name used to register and inject this adapter. */
     entityName?: string;
     /** Optional context name. Omit it to use the default context. */
     contextName?: string;
+    /**
+     * Also provides a `VSRepository` for this adapter, injectable with `@InjectVSRepository(entityName?, contextName?)`.
+     * Overrides the `provideRepositories` of the context:
+     *
+     * - `true`: provides it with the `VSRepository` config of the context;
+     * - an object: provides it with this `VSRepoConfig` merged over the config of the context;
+     * - `false`: doesn't register the repository token at all;
+     * - omitted: follows `provideRepositories` (and resolves to `null` when it is off).
+     */
+    provideRepository?: boolean | Omit<VSRepoConfig<AdapterEntity<A>, PK>, "adapter">;
 }
