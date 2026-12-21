@@ -33,6 +33,7 @@ Ele é agnóstico de ORM, como o próprio VSRepository: funciona com qualquer `V
 - [Repositories](#repositories)
     - [`VSRepositoryBase`](#vsrepositorybase)
     - [Sem o `VSRepositoryBase`](#sem-o-vsrepositorybase)
+    - [Fornecido pelo `forFeature`](#fornecido-pelo-forfeature)
 - [Múltiplos contextos](#múltiplos-contextos)
 - [Config global e `lazyConfig`](#config-global-e-lazyconfig)
 - [Transações](#transações)
@@ -165,6 +166,7 @@ VSRepositoryModule.forRoot({
     contextName: "reporting", // opcional — omita para o contexto padrão
     lazyConfig: false, // opcional — veja "Config global e lazyConfig"
     defaultPropagation: VSRepoPropagation.NESTED, // opcional — veja "Propagation" (padrão: NESTED)
+    provideRepositories: false, // opcional — veja "Fornecido pelo forFeature" (padrão: false)
     logLevel: VSLogLevel.WARN, // opcional — qualquer opção do VSRepoGlobalConfig
 });
 ```
@@ -211,6 +213,8 @@ VSRepositoryModule.forFeature<Prisma7Adapter<User>>({ config: { modelName: "user
 ```
 
 O `config` é a config do construtor do próprio adapter. A forma sem nome é um atalho para módulos com uma única entidade; injete-a com `@InjectAdapter()` (ou como `VSRepoAdapter`). Um módulo só pode ter um adapter sem nome, então use os nomeados quando houver várias entidades.
+
+Com `provideRepository`, o `forFeature` também fornece um `VSRepository` pronto para o adapter: veja [Fornecido pelo `forFeature`](#fornecido-pelo-forfeature).
 
 #### A generic
 
@@ -277,6 +281,50 @@ class UserRepository extends VSRepository<User, string> {
     }
 }
 ```
+
+### Fornecido pelo `forFeature`
+
+Quando um repository não precisa de dynamic methods nem de código próprio, o `forFeature` pode fornecer um `VSRepository` simples, sem classe para escrever:
+
+```typescript
+@Module({
+    imports: [
+        VSRepositoryModule.forFeature<Prisma7Adapter<User>>({
+            entityName: "User",
+            config: { modelName: "user", pkName: "id" },
+            provideRepository: true,
+        }),
+    ],
+    providers: [UserService],
+})
+export class UserModule {}
+
+@Injectable()
+export class UserService {
+    constructor(@InjectVSRepository("User") private readonly userRepository: VSRepository<User, string>) {}
+}
+```
+
+- `provideRepository: true` usa a config de `VSRepository` do contexto. Um objeto (`{ defaultOrdering: [...], logLevel: VSLogLevel.DEBUG }`) é mesclado por cima dela, como as opções do `VSRepositoryBase`.
+- `provideRepositories: true` no `forRoot`/`forRootAsync` liga para todos os `forFeature` do contexto. Um `forFeature` sobrescreve com o próprio `provideRepository`, e `provideRepository: false` desliga para aquela entidade.
+- Quando o `forFeature` não define `provideRepository` e o `provideRepositories` está desligado, o token continua registrado, mas injeta `null`. O `provideRepository: false` é diferente: o token nem é registrado, então injetá-lo falha na inicialização.
+- O repository do adapter sem nome é injetado com `@InjectVSRepository()`, ou só pelo tipo, já que o token dele é a classe `VSRepository` (assim como o do adapter sem nome é `VSRepoAdapter`):
+
+    ```typescript
+    VSRepositoryModule.forFeature<Prisma7Adapter<User>>({ config: { modelName: "user" }, provideRepository: true });
+
+    @Injectable()
+    export class UserService {
+        constructor(private readonly userRepository: VSRepository<User, string>) {}
+    }
+    ```
+
+    A injeção pelo tipo só funciona para o sem nome: um repository nomeado tem um token string, então precisa do `@InjectVSRepository("User")`.
+
+- O repository de outro contexto é injetado com `@InjectVSRepository("User", "reporting")`.
+- Ele usa o adapter do mesmo `forFeature`, então participa de [transações](#transações) como qualquer outro repository.
+- A segunda generic (`PK`) tipa o `pkName` do objeto, checado contra a entidade do tipo do adapter (`Prisma7Adapter<User>`). Sem a entidade (ou com `any`), o `pkName` aceita qualquer nome de campo.
+- Para dynamic methods, query methods ou métodos próprios, escreva a classe com o [`VSRepositoryBase`](#vsrepositorybase).
 
 ## Múltiplos contextos
 
@@ -501,12 +549,13 @@ No contexto padrão o manager é fornecido sob a própria classe `VSRepoTransact
 
 ## Helpers de injeção
 
-| Decorator                         | Injeta                                                                     | Função do token                    |
-| --------------------------------- | -------------------------------------------------------------------------- | ---------------------------------- |
-| `@InjectAdapter(entity?, ctx?)`   | O adapter de uma entidade, ou o adapter sem nome quando `entity` é omitido | `getAdapterToken(entity?, ctx?)`   |
-| `@InjectDbClient(ctx?)`           | O db client passado ao `forRoot`                                           | `getDbClientToken(ctx?)`           |
-| `@InjectVSRepoConfig(ctx?)`       | O `VSRepoGlobalConfig` montado a partir das opções do módulo               | `getVSRepoConfigToken(ctx?)`       |
-| `@InjectTransactionManager(ctx?)` | O `VSRepoTransactionManager` do contexto                                   | `getTransactionManagerToken(ctx?)` |
+| Decorator                            | Injeta                                                                                                                                                        | Função do token                       |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `@InjectAdapter(entity?, ctx?)`      | O adapter de uma entidade, ou o adapter sem nome quando `entity` é omitido                                                                                    | `getAdapterToken(entity?, ctx?)`      |
+| `@InjectDbClient(ctx?)`              | O db client passado ao `forRoot`                                                                                                                              | `getDbClientToken(ctx?)`              |
+| `@InjectVSRepoConfig(ctx?)`          | O `VSRepoGlobalConfig` montado a partir das opções do módulo                                                                                                  | `getVSRepoConfigToken(ctx?)`          |
+| `@InjectTransactionManager(ctx?)`    | O `VSRepoTransactionManager` do contexto                                                                                                                      | `getTransactionManagerToken(ctx?)`    |
+| `@InjectVSRepository(entity?, ctx?)` | O `VSRepository` fornecido pelo `forFeature` com `provideRepository` (`null` quando o `provideRepository` é omitido e o `provideRepositories` está desligado) | `getVSRepositoryToken(entity?, ctx?)` |
 
 `ctx` é o `contextName`; omita para o contexto padrão.
 

@@ -1,5 +1,6 @@
 import { Inject, Injectable, OnModuleInit } from "@nestjs/common";
 import { VSRepoAdapter, VSRepoGlobalConfig, VSRepoOrmTypes, VSRepository } from "vsrepo";
+import { resolveRepositoryConfig } from "./resolve-repository-config.js";
 import { InjectAdapter, InjectVSRepoConfig } from "./utils.js";
 import { VSRepositoryBaseConstructor, VSRepositoryBaseOptions } from "./types.js";
 
@@ -48,11 +49,11 @@ export function VSRepositoryBase<E, PK, Orm extends VSRepoOrmTypes = VSRepoOrmTy
             @AdapterDecorator() adapter: VSRepoAdapter<E>,
             @InjectVSRepoConfig(contextName) config: VSRepoGlobalConfig,
         ) {
-            const mergedConfig = { ...config, ...overrideConfig, adapter };
+            const resolvedConfig = { ...resolveRepositoryConfig(config, overrideConfig), adapter };
 
-            super(mergedConfig);
+            super(resolvedConfig);
 
-            this.callResolveDynamicMethods = mergedConfig.lazyDynamicMethods;
+            this.callResolveDynamicMethods = resolvedConfig.lazyDynamicMethods;
         }
 
         onModuleInit(): void {

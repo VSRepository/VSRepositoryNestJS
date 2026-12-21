@@ -1,7 +1,10 @@
 import { DynamicModule, Module, Provider } from "@nestjs/common";
+import type { Primitive } from "vsrepo";
 import { VSRepoAdapter, VSRepoAdapterConstructor, VSRepoGlobalConfig, VSRepository } from "vsrepo";
+import { resolveRepositoryConfig } from "./resolve-repository-config.js";
 import { createTransactionManager, VSRepoTransactionManager } from "./transaction-manager.js";
 import {
+    AdapterEntity,
     PartialVSRepositoryModuleOptions,
     VSRepositoryModuleAsyncOptions,
     VSRepositoryModuleFeatureOptions,
@@ -15,6 +18,7 @@ import {
     getTransactionManagerToken,
     getVSRepoConfigToken,
     getVSRepoModuleOptionsToken,
+    getVSRepositoryToken,
 } from "./utils.js";
 
 /**
@@ -54,6 +58,7 @@ export class VSRepositoryModule {
             adapter,
             adapterConfig,
             defaultPropagation: _2,
+            provideRepositories: _3,
             ...vsrepoConfig
         } = options;
 
@@ -125,6 +130,7 @@ export class VSRepositoryModule {
                         contextName: _3,
                         lazyConfig: _4,
                         defaultPropagation: _5,
+                        provideRepositories: _6,
                         ...config
                     }: VSRepositoryModuleOptions<T>): VSRepoGlobalConfig => config,
                 },
@@ -226,6 +232,7 @@ export class VSRepositoryModule {
                     adapterConfig: _2,
                     lazyConfig: _3,
                     defaultPropagation: _4,
+                    provideRepositories: _5,
                     ...config
                 }: PartialVSRepositoryModuleOptions<T>): VSRepoGlobalConfig => config,
             },
@@ -268,7 +275,14 @@ export class VSRepositoryModule {
      * The `config` is passed to the adapter constructor. When the context uses `lazyConfig`, its
      * `adapterConfig` is merged first and this feature's `config` takes precedence.
      *
-     * @param options Adapter config and optional entity and context names.
+     * With `provideRepository` (or the context's `provideRepositories`), it also provides a
+     * `VSRepository` that uses this adapter, injectable with `@InjectVSRepository(entityName?, contextName?)`.
+     * Pass a `VSRepoConfig` object instead of `true` to merge it over the config of the context.
+     *
+     * @template A Adapter type, used to type `config`.
+     * @template PK Type of the entity's primary key value, used to type `provideRepository.pkName`.
+     *
+     * @param options Adapter config, optional entity and context names and whether to provide a repository.
      *
      * @example
      * ```typescript
@@ -280,11 +294,19 @@ export class VSRepositoryModule {
      * VSRepositoryModule.forFeature<Prisma7Adapter<User>>({
      *     config: { modelName: "user", pkName: "id" },
      * });
+     *
+     * VSRepositoryModule.forFeature<Prisma7Adapter<User>>({
+     *     entityName: "User",
+     *     config: { modelName: "user", pkName: "id" },
+     *     provideRepository: { logLevel: VSLogLevel.DEBUG },
+     * });
      * ```
      *
      * @publicApi
      */
-    static forFeature<T extends VSRepoAdapter>(options: VSRepositoryModuleFeatureOptions<T>): DynamicModule {
+    static forFeature<A extends VSRepoAdapter, PK = Primitive>(
+        options: VSRepositoryModuleFeatureOptions<A, PK>,
+    ): DynamicModule {
         const providers: Provider[] = [];
         const exports = [];
 
@@ -317,6 +339,41 @@ export class VSRepositoryModule {
                 return adapter;
             },
         });
+
+        if (options.provideRepository !== false) {
+            const VSRepositoryToken = getVSRepositoryToken(options.entityName, options.contextName);
+            const VSRepoConfigToken = getVSRepoConfigToken(options.contextName);
+
+            providers.push({
+                provide: VSRepositoryToken,
+                inject: [VSRepoModuleOptionsToken, adapterToken, VSRepoConfigToken],
+                useFactory: (
+                    moduleConfig: VSRepositoryModuleOptions<any>,
+                    adapter: A,
+                    globalConfig: VSRepoGlobalConfig,
+                ) => {
+                    const provide = options.provideRepository ?? moduleConfig.provideRepositories ?? false;
+
+                    if (!provide) return null;
+
+                    function capitalize(str: string): string {
+                        return str.charAt(0).toUpperCase() + str.slice(1);
+                    }
+
+                    const className = `${options.entityName ? capitalize(options.entityName) : "Unnamed"}VSRepository`;
+
+                    const Repository = class extends VSRepository<AdapterEntity<A>, PK> {};
+                    Object.defineProperty(Repository, "name", { value: className });
+
+                    return new Repository({
+                        ...resolveRepositoryConfig(globalConfig, typeof provide === "boolean" ? undefined : provide),
+                        adapter,
+                    });
+                },
+            });
+
+            exports.push(VSRepositoryToken);
+        }
 
         return {
             module: VSRepositoryModule,

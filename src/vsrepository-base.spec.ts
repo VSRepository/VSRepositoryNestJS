@@ -252,6 +252,34 @@ describe("VSRepositoryBase", () => {
 
             expect(calls.map(c => c.where)).toEqual([{ id: "1" }, { uuid: "1" }]);
         });
+
+        it("merges its mergeConfig over the one of the context instead of replacing it", async () => {
+            @Injectable()
+            class Inherited extends VSRepositoryBase<User, string>(quiet) {}
+
+            @Injectable()
+            class Overridden extends VSRepositoryBase<User, string>({
+                ...quiet,
+                mergeConfig: { nullBehavior: "ignore" },
+            }) {}
+
+            const created = await createApp({
+                providers: [Inherited, Overridden],
+                features: [VSRepositoryModule.forFeature({ config: {} })],
+                root: { mergeConfig: { undefinedBehavior: "keep", nullBehavior: "keep" } },
+            });
+            app = created.app;
+
+            // private in VSRepository: there is no getter for it
+            expect((app.get(Inherited) as any).mergeConfig).toEqual({
+                undefinedBehavior: "keep",
+                nullBehavior: "keep",
+            });
+            expect((app.get(Overridden) as any).mergeConfig).toEqual({
+                undefinedBehavior: "keep",
+                nullBehavior: "ignore",
+            });
+        });
     });
 
     describe("lazyDynamicMethods", () => {

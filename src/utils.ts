@@ -1,7 +1,7 @@
 import { Inject } from "@nestjs/common";
 import { ADAPTER_CLASS, DB_CLIENT, MODULE_OPTIONS, VSREPO_CONFIG } from "./constants.js";
 import { VSRepoTransactionManager } from "./transaction-manager.js";
-import { VSRepoAdapter } from "vsrepo";
+import { VSRepoAdapter, VSRepository } from "vsrepo";
 
 /**
  * Returns the injection token of the adapter that `VSRepositoryModule.forFeature()` provides. With
@@ -134,4 +134,60 @@ export function getTransactionManagerToken(contextName?: string): string | typeo
  */
 export function InjectTransactionManager(contextName?: string) {
     return Inject(getTransactionManagerToken(contextName));
+}
+
+/**
+ * Returns the injection token of the `VSRepository` that `VSRepositoryModule.forFeature()` provides
+ * with `provideRepository` (or the context's `provideRepositories`). With an `entityName` it is the
+ * token of that entity's repository; without it, the `VSRepository` class, which is the token of the
+ * repository of the unnamed adapter.
+ *
+ * @param entityName Name given to the entity in `forFeature({ entityName, config })`. Omit it to
+ * get the token of the unnamed adapter's repository.
+ * @param contextName Context the repository belongs to. Omit it for the default context.
+ *
+ * @publicApi
+ */
+export function getVSRepositoryToken(entityName?: string, contextName?: string): string | typeof VSRepository {
+    return entityName ? `VSRepository(${entityName}${contextName ? `:${contextName}` : ""})` : VSRepository;
+}
+
+/**
+ * Parameter decorator that injects the `VSRepository` of the **unnamed** adapter, provided by
+ * `VSRepositoryModule.forFeature({ config, provideRepository })`.
+ *
+ * The value is `null` when `forFeature` doesn't set `provideRepository` and the context's
+ * `provideRepositories` is off. With `provideRepository: false` the token isn't registered at all,
+ * so the injection fails on startup.
+ *
+ * Its token is the `VSRepository` class, so a parameter typed as `VSRepository<Entity, PK>` gets it
+ * without this decorator (named repositories need `InjectVSRepository(entityName)`).
+ *
+ * @publicApi
+ */
+export function InjectVSRepository(): ReturnType<typeof Inject>;
+/**
+ * Parameter decorator that injects the `VSRepository` of an entity, provided by
+ * `VSRepositoryModule.forFeature({ entityName, config, contextName, provideRepository })`.
+ *
+ * The value is `null` when `forFeature` doesn't set `provideRepository` and the context's
+ * `provideRepositories` is off. With `provideRepository: false` the token isn't registered at all,
+ * so the injection fails on startup.
+ *
+ * @param entityName Name given to the entity in `forFeature`.
+ * @param contextName Context the repository belongs to. Omit it for the default context.
+ *
+ * @example
+ * ```typescript
+ * *@Injectable()
+ * export class UserService {
+ *     constructor(@InjectVSRepository("User") private readonly userRepository: VSRepository<User, string>) {}
+ * }
+ * ```
+ *
+ * @publicApi
+ */
+export function InjectVSRepository(entityName: string, contextName?: string): ReturnType<typeof Inject>;
+export function InjectVSRepository(entityName?: string, contextName?: string) {
+    return Inject(getVSRepositoryToken(entityName, contextName));
 }
