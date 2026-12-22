@@ -82,7 +82,9 @@ class FakeAdapter {
     }
 
     runInTransaction(fn: (tx: any) => Promise<any>, options?: { db?: FakeDb | FakeTx }) {
-        return this.db.open(options?.db ?? this.db, fn);
+        const db = options?.db ?? this.db;
+        // a root client given in `db` opens the transaction itself, so the test sees which client was used
+        return (db instanceof FakeDb ? db : this.db).open(db, fn);
     }
 
     async findOne(_where: unknown, options: any) {
@@ -93,6 +95,22 @@ class FakeAdapter {
 
 const FakeAdapterClass = FakeAdapter as unknown as VSRepoAdapterConstructor;
 
+/** What the static `detachDbClient()` received, in order. */
+const detachCalls: unknown[] = [];
+
+/**
+ * Adapter of an ORM with an implicit transaction context (like MikroORM): it implements `detachDbClient()`, which
+ * returns a fresh root client named `detached`, so a transaction opened from it is a new one (`begin`).
+ */
+class DetachingFakeAdapter extends FakeAdapter {
+    static detachDbClient(db: FakeDb | FakeTx): FakeDb {
+        detachCalls.push(db);
+        return new FakeDb("detached");
+    }
+}
+
+const DetachingFakeAdapterClass = DetachingFakeAdapter as unknown as VSRepoAdapterConstructor;
+
 @Injectable()
 class UserRepository extends VSRepository<User, string> {
     constructor(@InjectAdapter("user") adapter: any) {
@@ -100,8 +118,15 @@ class UserRepository extends VSRepository<User, string> {
     }
 }
 
-/** Where a call ran: the transaction it used, or `root` when it used the db client. */
-const where = (call: { options: any }) => (call.options.db.kind === "root" ? "root" : call.options.db.id);
+/**
+ * Where a call ran: the transaction it used, `root` when it used the db client, or the name of another root client
+ * (e.g. `detached`).
+ */
+const where = (call: { options: any }) => {
+    const db = call.options.db;
+    if (db.kind !== "root") return db.id;
+    return db === mainDb ? "root" : db.name;
+};
 const ran = () => calls.map(where);
 
 @Injectable()
@@ -167,6 +192,22 @@ class Service {
     @Transactional({ propagation: VSRepoPropagation.NOT_SUPPORTED })
     async notSupported() {
         await this.users.get("inner");
+    }
+
+    /** Runs `inner` from a `NOT_SUPPORTED` method, with calls before and after it. */
+    @Transactional({ propagation: VSRepoPropagation.NOT_SUPPORTED })
+    async notSupportedAround(inner: (service: Service) => Promise<unknown>) {
+        await this.users.get("ns-before");
+        await inner(this);
+        await this.users.get("ns-after");
+    }
+
+    /** `repository.transaction()` without `db`, from a `NOT_SUPPORTED` method. */
+    @Transactional({ propagation: VSRepoPropagation.NOT_SUPPORTED })
+    async notSupportedRepositoryTransaction() {
+        await this.users.transaction(async tx => {
+            await this.users.get("inner", { db: tx });
+        });
     }
 
     @Transactional({
@@ -453,6 +494,162 @@ describe("@Transactional propagation", () => {
             expect(mainDb.events).toEqual(["begin main-tx1", "begin main-tx2", "commit main-tx2", "commit main-tx1"]);
             expect(ran()).toEqual(["main-tx2", "main-tx1"]);
         });
+    });
+});
+
+describe("@Transactional propagation with an adapter that implements detachDbClient", () => {
+    let app: Awaited<ReturnType<typeof NestFactory.createApplicationContext>>;
+    let service: Service;
+
+    beforeEach(async () => {
+        calls.length = 0;
+        execCalls.length = 0;
+        detachCalls.length = 0;
+        mainDb = new FakeDb("main");
+
+        @Module({
+            imports: [
+                VSRepositoryModule.forRoot({ adapter: DetachingFakeAdapterClass, dbClient: mainDb, lazyConfig: true }),
+                FeatureModule,
+            ],
+        })
+        class AppModule {}
+
+        app = await NestFactory.createApplicationContext(AppModule, { logger: false });
+        service = app.get(Service);
+    });
+
+    afterEach(async () => {
+        await app.close();
+    });
+
+    const isDetached = (db: unknown) => db instanceof FakeDb && db.name === "detached";
+
+    describe("outside of any scope", () => {
+        it("opens a transaction from the db client itself, without detaching it", async () => {
+            await service.plain();
+
+            expect(execCalls[0]?.db).toBe(mainDb);
+            expect(detachCalls).toEqual([]);
+            expect(ran()).toEqual(["main-tx1"]);
+        });
+
+        it("runs NOT_SUPPORTED on the db client itself, without detaching it", async () => {
+            await service.notSupported();
+
+            expect(detachCalls).toEqual([]);
+            expect(ran()).toEqual(["root"]);
+        });
+    });
+
+    describe("REQUIRES_NEW", () => {
+        it("opens the independent transaction from the client detached from the db client", async () => {
+            await service.outer(s => s.requiresNew());
+
+            expect(detachCalls).toEqual([mainDb]);
+            expect(isDetached(execCalls[1]?.db)).toBe(true);
+            expect(mainDb.events).toEqual(["begin main-tx1", "begin main-tx2", "commit main-tx2", "commit main-tx1"]);
+            expect(ran()).toEqual(["main-tx1", "main-tx2", "main-tx1"]);
+        });
+
+        it("rolls back only the independent transaction when it throws", async () => {
+            await service.outer(s => s.requiresNew(true));
+
+            expect(mainDb.events).toEqual(["begin main-tx1", "begin main-tx2", "rollback main-tx2", "commit main-tx1"]);
+        });
+    });
+
+    describe("NESTED", () => {
+        it("still opens the save point from the active transaction, without detaching anything", async () => {
+            await service.outer(s => s.nested());
+
+            expect(detachCalls).toEqual([]);
+            expect(execCalls[1]?.db).toEqual({ kind: "tx", id: "main-tx1" });
+            expect(ran()).toEqual(["main-tx1", "main-tx1-sp1", "main-tx1"]);
+        });
+    });
+
+    describe("NOT_SUPPORTED", () => {
+        it("runs the calls of the method on the detached client, and goes back to the active transaction", async () => {
+            await service.outer(s => s.notSupported());
+
+            expect(detachCalls).toEqual([mainDb]);
+            expect(mainDb.events).toEqual(["begin main-tx1", "commit main-tx1"]);
+            expect(ran()).toEqual(["main-tx1", "detached", "main-tx1"]);
+        });
+
+        it("detaches one client per call, shared by every call of the method", async () => {
+            await service.outer(s => s.notSupportedAround(async () => undefined));
+
+            expect(detachCalls).toHaveLength(1);
+            expect(calls[1]?.options.db).toBe(calls[2]?.options.db);
+        });
+
+        it("still has no active transaction for current(), MANDATORY and NEVER", async () => {
+            await service.outer(s =>
+                s.notSupportedAround(async inner => {
+                    await expect(inner.mandatory()).rejects.toThrow("MANDATORY requires an active transaction");
+                    await inner.never();
+                }),
+            );
+
+            expect(ran()).toEqual(["main-tx1", "detached", "detached", "detached", "main-tx1"]);
+        });
+
+        it.each([
+            ["REQUIRED", (s: Service) => s.required()],
+            ["NESTED", (s: Service) => s.nested()],
+            ["REQUIRES_NEW", (s: Service) => s.requiresNew()],
+        ] as const)("opens %s inside it as a new transaction from a detached client", async (_name, inner) => {
+            await service.outer(s => s.notSupportedAround(inner));
+
+            expect(isDetached(execCalls[1]?.db)).toBe(true);
+            expect(mainDb.events).toEqual(["begin main-tx1", "begin main-tx2", "commit main-tx2", "commit main-tx1"]);
+            expect(ran()).toEqual(["main-tx1", "detached", "main-tx2", "detached", "main-tx1"]);
+        });
+
+        it("opens repository.transaction() without db on the detached client", async () => {
+            await service.outer(s => s.notSupportedRepositoryTransaction());
+
+            expect(ran()).toEqual(["main-tx1", "detached-tx1", "main-tx1"]);
+        });
+
+        it("still lets repository.transaction() open its transaction on the db given to it", async () => {
+            await service.outer(s => s.notSupportedAround(inner => inner.repositoryTransaction("root")));
+
+            // `repositoryTransaction` is NESTED: inside NOT_SUPPORTED it opens a new transaction (main-tx2), and its
+            // `repository.transaction({ db: mainDb })` opens one more on mainDb, as asked.
+            expect(ran()).toEqual(["main-tx1", "detached", "main-tx3", "main-tx2", "detached", "main-tx1"]);
+        });
+    });
+});
+
+describe("VSRepoTransactionManager with an adapter class that implements detachDbClient", () => {
+    const KEY = Symbol("ctx");
+    let manager: VSRepoTransactionManager;
+
+    beforeEach(() => {
+        detachCalls.length = 0;
+        execCalls.length = 0;
+        mainDb = new FakeDb("main");
+        manager = new VSRepoTransactionManager(KEY, DetachingFakeAdapterClass, mainDb);
+    });
+
+    it("has no active transaction inside NOT_SUPPORTED, and restores it afterwards", async () => {
+        const seen = await manager.run(async () => {
+            const active = manager.current();
+            const inside = await manager.run(async () => manager.current(), { propagation: "NOT_SUPPORTED" });
+            return { active, inside, after: manager.current() };
+        });
+
+        expect(seen.inside).toBeUndefined();
+        expect(seen.after).toBe(seen.active);
+    });
+
+    it("detaches the db client, never the active transaction", async () => {
+        await manager.run(() => manager.run(async () => undefined, { propagation: "REQUIRES_NEW" }));
+
+        expect(detachCalls).toEqual([mainDb]);
     });
 });
 

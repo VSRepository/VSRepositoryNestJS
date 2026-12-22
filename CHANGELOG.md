@@ -6,7 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ---
 
-## [Unreleased]
+## [0.1.4] - 2026-12-22
 
 ### Added
 
@@ -19,12 +19,18 @@ All notable changes to this project will be documented in this file.
 ### Fixed
 
 - `VSRepositoryBase`: a `mergeConfig` in its options replaced the whole `mergeConfig` of the context. It is now merged over it, so only the properties it sets are overridden, as in `VSRepository`
+- `REQUIRES_NEW` and `NOT_SUPPORTED` with ORMs whose db client resolves to the transaction of the async context, like MikroORM: `REQUIRES_NEW` ran as a save point of the active transaction (so it was rolled back with it and saw its uncommitted writes), and `NOT_SUPPORTED` kept running inside it. The manager now uses the client returned by the adapter class's optional static `detachDbClient()` (from `vsrepo`, implemented by `@vsrepo/mikro-orm-adapter`) to open independent transactions and to run outside of the active one. A `NOT_SUPPORTED` method gets one detached client, shared by every call it makes, and a `@Transactional` method or `repository.transaction()` called from it opens a new transaction from a detached client too. Outside of any scope, and with adapters that don't implement the hook (like Prisma's), the db client of the context is used as before
 
 ### Documentation
 
 - Documented `provideRepository`, `provideRepositories` and `@InjectVSRepository()` in the README (EN and pt-BR)
+- Documented how `REQUIRES_NEW` and `NOT_SUPPORTED` work with ORMs that have an implicit transaction context (`detachDbClient()`), and that they need a database with more than one connection, in the README (EN and pt-BR)
 
-## [Unreleased] (Português)
+### Changed
+
+- `vsrepo` peer dependency updated to `^3.0.0-dev.12`
+
+## [0.1.4] - 2026-12-22 (Português)
 
 ### Adicionado
 
@@ -37,10 +43,16 @@ All notable changes to this project will be documented in this file.
 ### Corrigido
 
 - `VSRepositoryBase`: um `mergeConfig` nas opções substituía o `mergeConfig` inteiro do contexto. Agora ele é mesclado por cima, então só as propriedades que ele define são sobrescritas, como no `VSRepository`
+- `REQUIRES_NEW` e `NOT_SUPPORTED` com ORMs cujo db client resolve para a transação do contexto assíncrono, como o MikroORM: o `REQUIRES_NEW` rodava como save point da transação ativa (então sofria rollback junto com ela e enxergava o que ela ainda não tinha commitado), e o `NOT_SUPPORTED` continuava rodando dentro dela. O manager agora usa o client devolvido pelo `detachDbClient()`, hook estático opcional da classe do adapter (do `vsrepo`, implementado pelo `@vsrepo/mikro-orm-adapter`), para abrir transações independentes e para rodar fora da transação ativa. Um método `NOT_SUPPORTED` recebe um client desanexado, compartilhado por todas as chamadas que ele faz, e um método `@Transactional` ou um `repository.transaction()` chamado a partir dele também abre uma transação nova a partir de um client desanexado. Fora de qualquer escopo, e com adapters que não implementam o hook (como o do Prisma), o db client do contexto é usado como antes
 
 ### Documentação
 
 - Documentados o `provideRepository`, o `provideRepositories` e o `@InjectVSRepository()` no README (EN e pt-BR)
+- Documentado como o `REQUIRES_NEW` e o `NOT_SUPPORTED` funcionam com ORMs que têm contexto de transação implícito (`detachDbClient()`), e que eles precisam de um banco com mais de uma conexão, no README (EN e pt-BR)
+
+### Alterado
+
+- A peer dependency `vsrepo` foi atualizada para a `^3.0.0-dev.12`
 
 ---
 
