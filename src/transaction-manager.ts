@@ -47,6 +47,12 @@ export function getTransactionManager(key: string | symbol): VSRepoTransactionMa
  * implement it. The `propagation` option (`NESTED` by default, see `defaultPropagation`) decides when a
  * transaction is opened, joined or skipped.
  *
+ * When the adapter class implements the optional static `detachDbClient()` (e.g. `@vsrepo/mikro-orm-adapter`, whose
+ * `EntityManager` resolves to the transaction of the async context), the manager uses the client it returns to work
+ * outside of the active transaction: to open an independent transaction (`REQUIRES_NEW`, or a new one inside a
+ * `NOT_SUPPORTED` scope) and to run a `NOT_SUPPORTED` method. Without it, the context's db client is used as is,
+ * which is right for ORMs whose root client is always outside of any transaction (e.g. Prisma).
+ *
  * There is one per context, created by `VSRepositoryModule.forRoot()`/`forRootAsync()`. In the default
  * context it is provided under this class itself, so it can be injected by type; for a named context use
  * `@InjectTransactionManager(contextName)`.
@@ -72,7 +78,15 @@ export class VSRepoTransactionManager<T extends VSRepoOrmTypes = VSRepoOrmTypes>
         if (!Object.values<string>(VSRepoPropagation).includes(defaultPropagation)) {
             throw new Error(`Unknown transaction propagation '${String(defaultPropagation)}' in defaultPropagation.`);
         }
+
+        this.detachedKey = Symbol(`VSRepoDetachedDbClient(${String(key)})`);
     }
+
+    /**
+     * Key, in the scope, of the client a `NOT_SUPPORTED` method runs on (see `detachDbClient()`). It is kept apart
+     * from the transaction, so `current()`, `MANDATORY` and `NEVER` still see no active transaction.
+     */
+    private readonly detachedKey: symbol;
 
     /**
      * The transaction client active in the current async flow for this context, if any.
@@ -88,7 +102,9 @@ export class VSRepoTransactionManager<T extends VSRepoOrmTypes = VSRepoOrmTypes>
      * client, and `runInTransaction()` (i.e. `repository.transaction()`) joins the active
      * transaction instead of opening another one, unless the call passes `options.db`: then the
      * adapter opens the transaction as asked (on that client, or nested in that transaction).
-     * Outside a scope nothing changes.
+     * Inside a `NOT_SUPPORTED` scope of an adapter class that implements `detachDbClient()`, both use the
+     * detached client instead, so the calls run (and `repository.transaction()` opens its transaction) outside
+     * of the suspended one. Outside a scope nothing changes.
      *
      * `VSRepositoryModule.forFeature()` calls it for every adapter it creates; call it yourself only
      * for an adapter you instantiate by hand.
@@ -99,10 +115,15 @@ export class VSRepoTransactionManager<T extends VSRepoOrmTypes = VSRepoOrmTypes>
         const rawGetDbClient = adapter.getDbClient.bind(adapter);
         const rawRunInTransaction = adapter.runInTransaction.bind(adapter);
 
-        adapter.getDbClient = () => this.current() ?? rawGetDbClient();
+        adapter.getDbClient = () => this.current() ?? this.detached() ?? rawGetDbClient();
         adapter.runInTransaction = ((fn, options) => {
+            if (options?.db !== undefined) return rawRunInTransaction(fn, options);
+
             const tx = this.current();
-            return tx === undefined || options?.db !== undefined ? rawRunInTransaction(fn, options) : fn(tx);
+            if (tx !== undefined) return fn(tx);
+
+            const detached = this.detached();
+            return rawRunInTransaction(fn, detached === undefined ? options : { ...options, db: detached });
         }) as VSRepoAdapter["runInTransaction"];
     }
 
@@ -127,7 +148,11 @@ export class VSRepoTransactionManager<T extends VSRepoOrmTypes = VSRepoOrmTypes>
      *
      * A new transaction is opened with the static `execInTransaction()` of the adapter class, which
      * works even before any `forFeature`. A new one is opened from the context's db client, and a
-     * nested one from the active transaction, which `execInTransaction()` receives as `db`.
+     * nested one from the active transaction, which `execInTransaction()` receives as `db`. Inside a
+     * scope (an active transaction, or a `NOT_SUPPORTED` method), a new one is opened from the client
+     * the adapter class's `detachDbClient()` returns, when it implements it, so an ORM whose root client
+     * resolves to the active transaction still opens an independent one. A `NOT_SUPPORTED` method runs on
+     * that client too.
      *
      * @param fn Code to run. Repositories of the context use the transaction automatically.
      * @param options Propagation, plus the isolation level, timeout and adapter options of a new transaction.
@@ -146,11 +171,11 @@ export class VSRepoTransactionManager<T extends VSRepoOrmTypes = VSRepoOrmTypes>
 
         switch (propagation) {
             case VSRepoPropagation.REQUIRED:
-                return active !== undefined ? fn() : this.open(this.dbClient, fn, transactionOptions);
+                return active !== undefined ? fn() : this.open(this.independentClient(), fn, transactionOptions);
             case VSRepoPropagation.REQUIRES_NEW:
-                return this.open(this.dbClient, fn, transactionOptions);
+                return this.open(this.independentClient(), fn, transactionOptions);
             case VSRepoPropagation.NESTED:
-                return this.open(active ?? this.dbClient, fn, transactionOptions);
+                return this.open(active ?? this.independentClient(), fn, transactionOptions);
             case VSRepoPropagation.SUPPORTS:
                 return fn();
             case VSRepoPropagation.MANDATORY:
@@ -172,6 +197,32 @@ export class VSRepoTransactionManager<T extends VSRepoOrmTypes = VSRepoOrmTypes>
             default:
                 throw new Error(`Unknown transaction propagation '${String(propagation)}'.`);
         }
+    }
+
+    /**
+     * The client a `NOT_SUPPORTED` method of this context runs on, if the current flow is inside one.
+     */
+    private detached(): unknown {
+        return transactionStorage.getStore()?.get(this.detachedKey);
+    }
+
+    /**
+     * Client outside of any active transaction, from the adapter class's `detachDbClient()`, or `db` itself when the
+     * adapter class doesn't implement it.
+     */
+    private detach(db: unknown): unknown {
+        return this.adapterClass.detachDbClient ? this.adapterClass.detachDbClient(db) : db;
+    }
+
+    /**
+     * Client a new, independent transaction is opened from. Inside a scope of this context (an active transaction
+     * or a `NOT_SUPPORTED` method), the ORM may still resolve the context's db client to the outer transaction, so it
+     * is detached from it. Outside of any scope the db client is used as is, so the ORM keeps its own context (e.g.
+     * MikroORM's `RequestContext`, which receives the entities of the transaction on commit).
+     */
+    private independentClient(): unknown {
+        const scope = transactionStorage.getStore();
+        return scope?.has(this.key) || scope?.has(this.detachedKey) ? this.detach(this.dbClient) : this.dbClient;
     }
 
     /**
@@ -209,11 +260,16 @@ export class VSRepoTransactionManager<T extends VSRepoOrmTypes = VSRepoOrmTypes>
 
     /**
      * Runs `fn` with no active transaction for this context, so its repositories use the root client
-     * again. The suspended transaction is back when `fn` ends.
+     * again, or the client the adapter class's `detachDbClient()` returns, when it implements it (one per
+     * call, shared by everything `fn` runs). The suspended transaction is back when `fn` ends.
      */
     private suspend<R>(fn: () => R | Promise<R>): Promise<R> {
         const scope = new Map(transactionStorage.getStore());
         scope.delete(this.key);
+
+        if (this.adapterClass.detachDbClient) {
+            scope.set(this.detachedKey, this.adapterClass.detachDbClient(this.dbClient));
+        }
 
         return transactionStorage.run(scope, async () => fn());
     }
