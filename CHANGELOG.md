@@ -6,7 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ---
 
-## [Unreleased]
+## [0.1.4] - 2026-12-22
 
 ### Added
 
@@ -26,7 +26,11 @@ All notable changes to this project will be documented in this file.
 - Documented `provideRepository`, `provideRepositories` and `@InjectVSRepository()` in the README (EN and pt-BR)
 - Documented how `REQUIRES_NEW` and `NOT_SUPPORTED` work with ORMs that have an implicit transaction context (`detachDbClient()`), and that they need a database with more than one connection, in the README (EN and pt-BR)
 
-## [Unreleased] (Português)
+### Changed
+
+- `vsrepo` peer dependency updated to `^3.0.0-dev.12`
+
+## [0.1.4] - 2026-12-22 (Português)
 
 ### Adicionado
 
@@ -45,6 +49,10 @@ All notable changes to this project will be documented in this file.
 
 - Documentados o `provideRepository`, o `provideRepositories` e o `@InjectVSRepository()` no README (EN e pt-BR)
 - Documentado como o `REQUIRES_NEW` e o `NOT_SUPPORTED` funcionam com ORMs que têm contexto de transação implícito (`detachDbClient()`), e que eles precisam de um banco com mais de uma conexão, no README (EN e pt-BR)
+
+### Alterado
+
+- A peer dependency `vsrepo` foi atualizada para a `^3.0.0-dev.12`
 
 ---
 
