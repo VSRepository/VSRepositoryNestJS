@@ -586,7 +586,7 @@ In the default context the manager is provided under the `VSRepoTransactionManag
 
 - Node.js `>=22`
 - `@nestjs/common` and `@nestjs/core` `^11.0.5 || ^12.0.0`
-- `vsrepo` `^3.0.0-dev.11`
+- `vsrepo` `^3.0.0-dev.13`
 - An adapter for your database, such as [`@vsrepo/prisma7-adapter`](https://github.com/VSRepository/VSRepoPrisma7Adapter)
 - To use `@Transactional`, an adapter that implements the static `execInTransaction`; for the default `NESTED`, one that also opens a nested transaction when it receives a transaction as `db` (otherwise, set `defaultPropagation` to `REQUIRED`)
 - `experimentalDecorators` enabled in your `tsconfig.json`

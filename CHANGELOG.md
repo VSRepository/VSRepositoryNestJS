@@ -6,7 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ---
 
-## [Unreleased]
+## [0.2.0] - 2026-12-24
 
 ### Added
 
@@ -19,6 +19,7 @@ All notable changes to this project will be documented in this file.
 - **Breaking:** the constructor of `VSRepositoryBase()` only receives the adapter
 - **Breaking:** the repository of `provideRepository`/`provideRepositories` represents its entity in the context. If the entity also has a repository class of its own, the application fails to start: use `provideRepository: false`, or `{ registerEntity: false }`, in its `forFeature()`
 - **Breaking:** requires a `vsrepo` and an adapter with support for contexts and `getEntityReference()`
+- `vsrepo` peer dependency updated to `^3.0.0-dev.13`
 
 ### Removed
 
@@ -34,7 +35,7 @@ All notable changes to this project will be documented in this file.
 
 - Documented soft delete in loaded relations and isolated contexts in the README (EN and pt-BR)
 
-## [Unreleased] (Português)
+## [0.2.0] - 2026-12-24 (Português)
 
 ### Adicionado
 
@@ -47,6 +48,7 @@ All notable changes to this project will be documented in this file.
 - **Breaking:** o construtor do `VSRepositoryBase()` só recebe o adapter
 - **Breaking:** o repository do `provideRepository`/`provideRepositories` representa a entidade dele no contexto. Se a entidade também tem uma classe de repository própria, a aplicação falha ao iniciar: use `provideRepository: false`, ou `{ registerEntity: false }`, no `forFeature()` dela
 - **Breaking:** exige um `vsrepo` e um adapter com suporte a contextos e ao `getEntityReference()`
+- A peer dependency `vsrepo` foi atualizada para a `^3.0.0-dev.13`
 
 ### Removido
 
