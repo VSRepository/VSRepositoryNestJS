@@ -5,7 +5,7 @@ import { VSLogLevel, VSRepository, type VSRepoAdapterConstructor } from "vsrepo"
 import { transactionStorage, VSRepoTransactionManager } from "./transaction-manager.js";
 import { VSRepoPropagation } from "./vsrepo-propagation.enum.js";
 import { Transactional } from "./transactional.decorator.js";
-import { getVSRepoConfigToken, InjectAdapter } from "./utils.js";
+import { InjectAdapter } from "./utils.js";
 import { VSRepositoryModule } from "./vsrepository.module.js";
 
 type User = { id: string; name: string };
@@ -75,6 +75,10 @@ class FakeAdapter {
 
     getPkName() {
         return "id";
+    }
+
+    getEntityReference() {
+        return this;
     }
 
     getDbClient() {
@@ -265,10 +269,7 @@ describe("@Transactional propagation", () => {
         mainDb = new FakeDb("main");
 
         @Module({
-            imports: [
-                VSRepositoryModule.forRoot({ adapter: FakeAdapterClass, dbClient: mainDb, lazyConfig: true }),
-                FeatureModule,
-            ],
+            imports: [VSRepositoryModule.forRoot({ adapter: FakeAdapterClass, dbClient: mainDb }), FeatureModule],
         })
         class AppModule {}
 
@@ -509,7 +510,7 @@ describe("@Transactional propagation with an adapter that implements detachDbCli
 
         @Module({
             imports: [
-                VSRepositoryModule.forRoot({ adapter: DetachingFakeAdapterClass, dbClient: mainDb, lazyConfig: true }),
+                VSRepositoryModule.forRoot({ adapter: DetachingFakeAdapterClass, dbClient: mainDb }),
                 FeatureModule,
             ],
         })
@@ -669,7 +670,7 @@ describe("defaultPropagation", () => {
     }
 
     const forRoot = (options: object = {}) =>
-        VSRepositoryModule.forRoot({ adapter: FakeAdapterClass, dbClient: mainDb, lazyConfig: true, ...options });
+        VSRepositoryModule.forRoot({ adapter: FakeAdapterClass, dbClient: mainDb, ...options });
 
     beforeEach(() => {
         calls.length = 0;
@@ -744,7 +745,6 @@ describe("defaultPropagation", () => {
                 useFactory: () => ({
                     adapter: FakeAdapterClass,
                     dbClient: mainDb,
-                    lazyConfig: true,
                     defaultPropagation: VSRepoPropagation.REQUIRED,
                 }),
             }),
@@ -755,32 +755,21 @@ describe("defaultPropagation", () => {
         expect(mainDb.events).toEqual(["begin main-tx1", "commit main-tx1"]);
     });
 
-    it("isn't passed to the VSRepository config", async () => {
-        const sync = await createApp(forRoot({ defaultPropagation: VSRepoPropagation.REQUIRED }));
-        expect(sync.get(getVSRepoConfigToken())).toEqual({});
-        await sync.close();
-        apps.length = 0;
+    it.each([false, true])("isn't applied to the VSRepository config (forRootAsync: %s)", async async => {
+        const setGlobalConfig = vi.spyOn(VSRepository, "setGlobalConfig");
+        const options = {
+            adapter: FakeAdapterClass,
+            dbClient: mainDb,
+            defaultPropagation: VSRepoPropagation.REQUIRED,
+        };
 
-        const asyncApp = await createApp(
-            VSRepositoryModule.forRootAsync({
-                useFactory: () => ({
-                    adapter: FakeAdapterClass,
-                    dbClient: mainDb,
-                    lazyConfig: true,
-                    defaultPropagation: VSRepoPropagation.REQUIRED,
-                }),
-            }),
+        await createApp(
+            async
+                ? VSRepositoryModule.forRootAsync({ useFactory: () => options })
+                : VSRepositoryModule.forRoot(options),
         );
-        expect(asyncApp.get(getVSRepoConfigToken())).toEqual({});
-    });
 
-    it("isn't applied to the static VSRepository config either", async () => {
-        const setGlobalConfig = vi.spyOn(VSRepository, "setGlobalConfig").mockImplementation(() => undefined);
-
-        await createApp(forRoot({ lazyConfig: false, defaultPropagation: VSRepoPropagation.REQUIRED }));
-
-        expect(setGlobalConfig).toHaveBeenCalled();
-        expect(setGlobalConfig.mock.calls[0]?.[0]).not.toHaveProperty("defaultPropagation");
+        expect(setGlobalConfig.mock.calls).toEqual([[{}, undefined]]);
     });
 
     it("rejects an unknown default when the module initializes", async () => {

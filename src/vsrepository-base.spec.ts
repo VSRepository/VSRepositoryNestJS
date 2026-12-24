@@ -2,7 +2,7 @@ import "reflect-metadata";
 import { DynamicModule, Inject, Injectable, Module, Type } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { DynamicMethod, VSLogLevel, VSRepository, type VSRepoAdapterConstructor } from "vsrepo";
-import { InjectAdapter, InjectVSRepoConfig } from "./utils.js";
+import { InjectAdapter } from "./utils.js";
 import { VSRepositoryBase } from "./vsrepository-base.js";
 import { VSRepositoryModule } from "./vsrepository.module.js";
 
@@ -23,6 +23,10 @@ class FakeAdapter {
 
     getPkName() {
         return "id";
+    }
+
+    getEntityReference() {
+        return this;
     }
 
     getDbClient() {
@@ -69,7 +73,6 @@ async function createApp(options: {
             VSRepositoryModule.forRoot({
                 adapter: FakeAdapterClass,
                 dbClient: mainDb,
-                lazyConfig: true,
                 ...options.root,
             }),
             ...(options.withOtherContext
@@ -77,7 +80,6 @@ async function createApp(options: {
                       VSRepositoryModule.forRoot({
                           adapter: FakeAdapterClass,
                           dbClient: otherDb,
-                          lazyConfig: true,
                           contextName: "other",
                       }),
                   ]
@@ -170,7 +172,7 @@ describe("VSRepositoryBase", () => {
             expect(main.getDbClient()).toBe(created.mainDb);
             expect(main.getAdapter<any>().config).toEqual({ tag: "main" });
             expect(other.getDbClient()).toBe(created.otherDb);
-            expect(other.getAdapter<any>().config).toEqual({ tag: "other" });
+            expect(other.getAdapter<any>().config).toEqual({ tag: "other", contextName: "other" });
         });
 
         it("fails to initialize when the adapter it asks for was not provided by a forFeature", async () => {
@@ -213,10 +215,9 @@ describe("VSRepositoryBase", () => {
             class UserRepository extends VSRepositoryBase<User, string>({ ...quiet, entityName: "user" }) {
                 constructor(
                     @InjectAdapter("user") adapter: any,
-                    @InjectVSRepoConfig() config: any,
                     @Inject(Clock) readonly clock: Clock,
                 ) {
-                    super(adapter, config);
+                    super(adapter);
                 }
             }
 
@@ -239,7 +240,11 @@ describe("VSRepositoryBase", () => {
             class DefaultPk extends VSRepositoryBase<User, string>(quiet) {}
 
             @Injectable()
-            class OverriddenPk extends VSRepositoryBase<User, string>({ ...quiet, pkName: "uuid" }) {}
+            class OverriddenPk extends VSRepositoryBase<User, string>({
+                ...quiet,
+                pkName: "uuid",
+                registerEntity: false,
+            }) {}
 
             const created = await createApp({
                 providers: [DefaultPk, OverriddenPk],
@@ -261,6 +266,7 @@ describe("VSRepositoryBase", () => {
             class Overridden extends VSRepositoryBase<User, string>({
                 ...quiet,
                 mergeConfig: { nullBehavior: "ignore" },
+                registerEntity: false,
             }) {}
 
             const created = await createApp({
@@ -352,26 +358,6 @@ describe("VSRepositoryBase", () => {
 
             // only the constructor resolved them: onModuleInit must not resolve them a second time
             expect(spy).toHaveBeenCalledTimes(1);
-        });
-
-        it("also honors a lazyDynamicMethods set through VSRepository.setGlobalConfig", async () => {
-            // the effective value is only known to the core, which writes it back into the config it receives
-            VSRepository.setGlobalConfig({ lazyDynamicMethods: true });
-
-            @Injectable()
-            class UserRepository extends VSRepositoryBase<User, string>(quiet) {
-                @DynamicMethod() declare findByName: (name: string) => Promise<User[]>;
-            }
-            const spy = spyOnResolve(UserRepository);
-
-            const created = await createApp({
-                providers: [UserRepository],
-                features: [VSRepositoryModule.forFeature({ config: {} })],
-            });
-            app = created.app;
-
-            expect(spy).toHaveBeenCalledTimes(1);
-            expect(typeof app.get(UserRepository).findByName).toBe("function");
         });
     });
 });

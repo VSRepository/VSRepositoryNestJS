@@ -14,7 +14,7 @@ import type { VSRepoPropagation } from "./vsrepo-propagation.enum.js";
 /**
  * Options of `VSRepositoryModule.forRoot()`. Besides the fields below, it accepts every
  * `VSRepoGlobalConfig` option (`logLevel`, `lazyDynamicMethods`, `vsPlaceholders`, `mergeConfig`,
- * `softDeleteField`), which configure the `VSRepository` of the context.
+ * `softDeleteField`, ...), which configure the repositories of the context.
  *
  * @template T Adapter class used by the context.
  *
@@ -24,25 +24,14 @@ export interface VSRepositoryModuleOptions<T extends VSRepoAdapterConstructor> e
     /** Adapter class used by every repository of the context, e.g. `Prisma7Adapter`. */
     adapter: T;
     /**
-     * Global config of the adapter, typed from the argument of the adapter's static `setGlobalConfig`.
-     * Without `lazyConfig` it is passed to `adapter.setGlobalConfig()`. With `lazyConfig: true` it is
-     * merged into the config of each adapter created by `forFeature()` instead (the entity's own
-     * config wins over it).
+     * Global config of the adapters of the context, typed from the argument of the adapter's static
+     * `setGlobalConfig`, which receives it. The config an adapter gets in `forFeature()` wins over it.
      */
-    adapterConfig?: T extends { setGlobalConfig(config: infer C): void } ? C : undefined;
+    adapterConfig?: T extends { setGlobalConfig(config: infer C, contextName?: string): void } ? C : undefined;
     /** Db client the adapters work on, typed from the first argument of the adapter's constructor. */
     dbClient: ConstructorParameters<T>[0];
     /** Name of the context. Omit it for the default context; give each extra context a distinct name. */
     contextName?: string;
-    /**
-     * When `true`, the static configuration (`VSRepository.setGlobalConfig()` and
-     * `adapter.setGlobalConfig()`) is left untouched, so contexts don't override each other. The
-     * `VSRepository` config is then delivered through `InjectVSRepoConfig()` (or `VSRepositoryBase`),
-     * and `adapterConfig` is merged into each adapter by `forFeature()`.
-     *
-     * @default false
-     */
-    lazyConfig?: boolean;
     /**
      * Propagation used by `@Transactional()` and `VSRepoTransactionManager.run()` of this context
      * when the call doesn't pass `propagation`.
@@ -146,8 +135,8 @@ export interface TransactionalOptions<T extends VSRepoOrmTypes = VSRepoOrmTypes>
 
 /**
  * Type of the class returned by `VSRepositoryBase()`: a `VSRepository` that also implements
- * `onModuleInit`. Its constructor receives the injected adapter and `VSRepository` config, which
- * matters only to subclasses that declare their own constructor.
+ * `onModuleInit`. Its constructor receives the injected adapter, which matters only to subclasses
+ * that declare their own constructor.
  *
  * @template E Entity type managed by the repository.
  * @template PK Type of the entity's primary key value.
@@ -156,7 +145,7 @@ export interface TransactionalOptions<T extends VSRepoOrmTypes = VSRepoOrmTypes>
  * @publicApi
  */
 export interface VSRepositoryBaseConstructor<E, PK, Orm extends VSRepoOrmTypes = VSRepoOrmTypes> extends Function {
-    new (adapter: VSRepoAdapter<E>, config: VSRepoGlobalConfig): VSRepository<E, PK, Orm> & { onModuleInit(): void };
+    new (adapter: VSRepoAdapter<E>): VSRepository<E, PK, Orm> & { onModuleInit(): void };
 }
 
 /**
@@ -175,7 +164,7 @@ export type VSRepositoryBaseOptions<T, K> = Omit<Partial<VSRepoConfig<T, K>>, "a
      */
     entityName?: string;
     /**
-     * Context of the adapter and of the config. Omit for the default context.
+     * Context of the adapter and of the repository. Omit for the default context.
      */
     contextName?: string;
 };
@@ -191,6 +180,25 @@ export type VSRepositoryBaseOptions<T, K> = Omit<Partial<VSRepoConfig<T, K>>, "a
 export type AdapterEntity<A extends VSRepoAdapter> = A extends VSRepoAdapter<infer E> ? E : any;
 
 /**
+ * Config of the `VSRepository` that `forFeature({ provideRepository })` provides: any `VSRepoConfig`
+ * option except `adapter` and `contextName` (which come from the `forFeature()`), plus `softDelete`.
+ *
+ * @template E Entity type managed by the repository.
+ * @template PK Type of the entity's primary key value.
+ *
+ * @publicApi
+ */
+export type ProvidedRepositoryConfig<E, PK> = Omit<VSRepoConfig<E, PK>, "adapter" | "contextName"> & {
+    /**
+     * Enables soft delete, as `@EnableSoftDelete` does on a class: pass the name of the field, or `true` to
+     * use the `softDeleteField` of the context.
+     *
+     * @default false
+     */
+    softDelete?: boolean | (keyof E & string);
+};
+
+/**
  * Options for `VSRepositoryModule.forFeature()`.
  *
  * The adapter type parameter determines the type of `config`. Provide `entityName` to register a
@@ -203,7 +211,10 @@ export type AdapterEntity<A extends VSRepoAdapter> = A extends VSRepoAdapter<inf
  * @publicApi
  */
 export interface VSRepositoryModuleFeatureOptions<A extends VSRepoAdapter, PK = Primitive> {
-    /** Constructor config for this adapter, typed from `A["configType"]`. */
+    /**
+     * Constructor config for this adapter, typed from `A["configType"]`. Its `contextName`, if the adapter
+     * has one, is always the one of this `forFeature()`.
+     */
     config: NonNullable<A["configType"]>;
     /** Optional entity name used to register and inject this adapter. */
     entityName?: string;
@@ -214,9 +225,12 @@ export interface VSRepositoryModuleFeatureOptions<A extends VSRepoAdapter, PK = 
      * Overrides the `provideRepositories` of the context:
      *
      * - `true`: provides it with the `VSRepository` config of the context;
-     * - an object: provides it with this `VSRepoConfig` merged over the config of the context;
+     * - an object: provides it with this config, which wins over the config of the context;
      * - `false`: doesn't register the repository token at all;
      * - omitted: follows `provideRepositories` (and resolves to `null` when it is off).
+     *
+     * The repository represents its entity in the context (`registerEntity`), so an entity that also has a
+     * repository class of its own needs `false` or `{ registerEntity: false }` here.
      */
-    provideRepository?: boolean | Omit<VSRepoConfig<AdapterEntity<A>, PK>, "adapter">;
+    provideRepository?: boolean | ProvidedRepositoryConfig<AdapterEntity<A>, PK>;
 }

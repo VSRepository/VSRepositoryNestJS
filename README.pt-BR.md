@@ -35,7 +35,8 @@ Ele é agnóstico de ORM, como o próprio VSRepository: funciona com qualquer `V
     - [Sem o `VSRepositoryBase`](#sem-o-vsrepositorybase)
     - [Fornecido pelo `forFeature`](#fornecido-pelo-forfeature)
 - [Múltiplos contextos](#múltiplos-contextos)
-- [Config global e `lazyConfig`](#config-global-e-lazyconfig)
+- [Config global](#config-global)
+- [Soft delete nas relações carregadas](#soft-delete-nas-relações-carregadas)
 - [Transações](#transações)
     - [`@Transactional`](#transactional)
     - [Como funciona](#como-funciona)
@@ -164,7 +165,6 @@ VSRepositoryModule.forRoot({
     dbClient: prisma, // tipado a partir do construtor do adapter
     adapterConfig: { logLevel: VSLogLevel.WARN }, // opcional — tipado a partir do setGlobalConfig estático do adapter
     contextName: "reporting", // opcional — omita para o contexto padrão
-    lazyConfig: false, // opcional — veja "Config global e lazyConfig"
     defaultPropagation: VSRepoPropagation.NESTED, // opcional — veja "Propagation" (padrão: NESTED)
     provideRepositories: false, // opcional — veja "Fornecido pelo forFeature" (padrão: false)
     logLevel: VSLogLevel.WARN, // opcional — qualquer opção do VSRepoGlobalConfig
@@ -235,7 +235,7 @@ Se você omitir, `configType` é `any`.
 
 ### `VSRepositoryBase`
 
-`VSRepositoryBase<Entity, PK>(options?)` devolve uma classe base para estender no lugar do `VSRepository`. Ela injeta o adapter e a config do `VSRepository` do contexto, então o repository não precisa de construtor nem de `@Inject`.
+`VSRepositoryBase<Entity, PK>(options?)` devolve uma classe base para estender no lugar do `VSRepository`. Ela injeta o adapter, então o repository não precisa de construtor nem de `@Inject`.
 
 ```typescript
 // o adapter do forFeature({ entityName: "User", config: ... })
@@ -254,30 +254,29 @@ As opções são as do [`VSRepoConfig`](https://github.com/VSRepository/VSReposi
 - A config vem do módulo, e as opções que você passa têm prioridade sobre ela.
 - O adapter é sempre o injetado.
 - Com `lazyDynamicMethods`, os dynamic e query methods são resolvidos no `onModuleInit`. Uma subclasse que sobrescreve o `onModuleInit` precisa chamar `super.onModuleInit()` ou `this.resolveDynamicMethods()`.
-- Uma subclasse pode declarar o próprio construtor para injetar mais dependências. Ela recebe o adapter e a config e os repassa ao `super`:
+- Uma subclasse pode declarar o próprio construtor para injetar mais dependências. Ela recebe o adapter e o repassa ao `super`:
 
 ```typescript
 @Injectable()
 class UserRepository extends VSRepositoryBase<User, string>() {
     constructor(
-        @InjectVSRepoConfig() config: VSRepoGlobalConfig,
         adapter: VSRepoAdapter<User>,
         private readonly clock: Clock,
     ) {
-        super(adapter, config);
+        super(adapter);
     }
 }
 ```
 
 ### Sem o `VSRepositoryBase`
 
-Estender o `VSRepository` diretamente também funciona. Injete o adapter, e a config se você usar `lazyConfig`:
+Estender o `VSRepository` diretamente também funciona: injete o adapter. O repository pertence ao contexto do adapter dele e segue a config desse contexto.
 
 ```typescript
 @Injectable()
 class UserRepository extends VSRepository<User, string> {
-    constructor(adapter: VSRepoAdapter<User>, @InjectVSRepoConfig() config: VSRepoGlobalConfig) {
-        super({ ...config, adapter });
+    constructor(adapter: VSRepoAdapter<User>) {
+        super({ adapter });
     }
 }
 ```
@@ -306,6 +305,8 @@ export class UserService {
 ```
 
 - `provideRepository: true` usa a config de `VSRepository` do contexto. Um objeto (`{ defaultOrdering: [...], logLevel: VSLogLevel.DEBUG }`) é mesclado por cima dela, como as opções do `VSRepositoryBase`.
+- O `softDelete` no objeto habilita o soft delete, como o `@EnableSoftDelete` faz em uma classe: `{ softDelete: "deletedAt" }`, ou `{ softDelete: true }` para usar o `softDeleteField` do contexto.
+- Ele representa a entidade dele no contexto (veja [Soft delete nas relações carregadas](#soft-delete-nas-relações-carregadas)). Uma entidade só pode ser representada por um repository, então, se ela também tem uma classe própria, use `provideRepository: false`, ou `{ registerEntity: false }` para manter os dois. Do contrário, a aplicação falha ao iniciar.
 - `provideRepositories: true` no `forRoot`/`forRootAsync` liga para todos os `forFeature` do contexto. Um `forFeature` sobrescreve com o próprio `provideRepository`, e `provideRepository: false` desliga para aquela entidade.
 - Quando o `forFeature` não define `provideRepository` e o `provideRepositories` está desligado, o token continua registrado, mas injeta `null`. O `provideRepository: false` é diferente: o token nem é registrado, então injetá-lo falha na inicialização.
 - O repository do adapter sem nome é injetado com `@InjectVSRepository()`, ou só pelo tipo, já que o token dele é a classe `VSRepository` (assim como o do adapter sem nome é `VSRepoAdapter`):
@@ -333,12 +334,11 @@ Dê a cada banco extra o seu `contextName`, no `forRoot`, no `forFeature` e onde
 ```typescript
 @Module({
     imports: [
-        VSRepositoryModule.forRoot({ adapter: Prisma7Adapter, dbClient: mainPrisma, lazyConfig: true }),
+        VSRepositoryModule.forRoot({ adapter: Prisma7Adapter, dbClient: mainPrisma }),
         VSRepositoryModule.forRoot({
             adapter: Prisma7Adapter,
             dbClient: reportingPrisma,
             contextName: "reporting",
-            lazyConfig: true,
         }),
     ],
 })
@@ -367,14 +367,36 @@ class ReportingUserRepository extends VSRepositoryBase<User, string>({
 }) {}
 ```
 
-## Config global e `lazyConfig`
+Cada contexto tem a própria [config](#config-global) e as próprias [entidades registradas](#soft-delete-nas-relações-carregadas), então dois bancos podem ter uma entidade com o mesmo nome.
 
-Por padrão (`lazyConfig` omitido ou `false`), o `forRoot` aplica a config pelo `VSRepository.setGlobalConfig()` **estático** e pelo `setGlobalConfig()` do adapter, quando o módulo inicializa e antes de qualquer repository ser criado. É o que a maioria das aplicações quer: configura uma vez, todo repository segue.
+O `forFeature` passa o `contextName` ao adapter, que diz ao repository a qual contexto ele pertence. O adapter precisa ter suporte a contextos: confira a documentação dele.
 
-O porém é que essa configuração vale para o processo inteiro e cada chamada **substitui** a anterior. Com vários contextos, vale o último que inicializar. Com `lazyConfig: true`, nada estático é tocado. Em vez disso:
+## Config global
 
-- a config do `VSRepository` do contexto é fornecida por `@InjectVSRepoConfig()` (o `VSRepositoryBase` usa isso por você; uma subclasse comum de `VSRepository` precisa espalhá-la na chamada do `super`);
-- o `adapterConfig` é mesclado na config de cada adapter criado pelo `forFeature`, e a config da própria entidade tem prioridade sobre ele.
+O `forRoot` aplica a config pelo `VSRepository.setGlobalConfig()` estático e pelo `setGlobalConfig()` do adapter, quando o módulo inicializa e antes de qualquer repository ser criado. Ela só vale para o contexto daquele `forRoot`: um contexto não sobrescreve o outro, e um contexto nomeado não herda nada do padrão.
+
+O que um adapter recebe no `forFeature`, ou um repository nas opções dele, tem prioridade sobre ela.
+
+## Soft delete nas relações carregadas
+
+Com o `relationsConfig`, um repository decide se os registros com soft delete das relações dele são carregados (veja [Soft-delete nas relations carregadas](https://github.com/VSRepository/VSRepository/blob/main/docs/base-methods.pt-BR.md#soft-delete-nas-relations-carregadas)). Para aplicá-lo, o `vsrepo` precisa do repository da entidade **relacionada**, instanciado no mesmo contexto e com o soft delete habilitado:
+
+```typescript
+@Injectable()
+class UserRepository extends VSRepositoryBase<User, string>({
+    entityName: "User",
+    relationsConfig: { posts: { see: "active" } },
+}) {}
+
+// Post não tem uma classe de repository: o forFeature fornece um, com soft delete
+VSRepositoryModule.forFeature<Prisma7Adapter<Post>>({
+    entityName: "Post",
+    config: { modelName: "post", pkName: "id" },
+    provideRepository: { softDelete: "deletedAt" },
+});
+```
+
+O Nest instancia os providers de todos os módulos importados na inicialização, então basta o repository estar em um módulo da aplicação. As exceções são repositories com escopo de requisição e módulos carregados sob demanda, que só são registrados quando são instanciados pela primeira vez.
 
 ## Transações
 
@@ -555,7 +577,6 @@ No contexto padrão o manager é fornecido sob a própria classe `VSRepoTransact
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
 | `@InjectAdapter(entity?, ctx?)`      | O adapter de uma entidade, ou o adapter sem nome quando `entity` é omitido                                                                                    | `getAdapterToken(entity?, ctx?)`      |
 | `@InjectDbClient(ctx?)`              | O db client passado ao `forRoot`                                                                                                                              | `getDbClientToken(ctx?)`              |
-| `@InjectVSRepoConfig(ctx?)`          | O `VSRepoGlobalConfig` montado a partir das opções do módulo                                                                                                  | `getVSRepoConfigToken(ctx?)`          |
 | `@InjectTransactionManager(ctx?)`    | O `VSRepoTransactionManager` do contexto                                                                                                                      | `getTransactionManagerToken(ctx?)`    |
 | `@InjectVSRepository(entity?, ctx?)` | O `VSRepository` fornecido pelo `forFeature` com `provideRepository` (`null` quando o `provideRepository` é omitido e o `provideRepositories` está desligado) | `getVSRepositoryToken(entity?, ctx?)` |
 

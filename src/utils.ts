@@ -1,5 +1,5 @@
 import { Inject } from "@nestjs/common";
-import { ADAPTER_CLASS, DB_CLIENT, MODULE_OPTIONS, VSREPO_CONFIG } from "./constants.js";
+import { ADAPTER_CLASS, DB_CLIENT, MODULE_OPTIONS } from "./constants.js";
 import { VSRepoTransactionManager } from "./transaction-manager.js";
 import { VSRepoAdapter, VSRepository } from "vsrepo";
 
@@ -83,30 +83,6 @@ export function getDbClientToken(contextName?: string): string | symbol {
  */
 export function InjectDbClient(contextName?: string) {
     return Inject(getDbClientToken(contextName));
-}
-
-/**
- * Returns the injection token of the `VSRepository` config of a context (a `VSRepoGlobalConfig`).
- *
- * @param contextName Context to look up. Omit it for the default context.
- *
- * @publicApi
- */
-export function getVSRepoConfigToken(contextName?: string): string | symbol {
-    return contextName ? `VSRepoConfig(${contextName})` : VSREPO_CONFIG;
-}
-
-/**
- * Parameter decorator that injects the `VSRepository` config of a context: a `VSRepoGlobalConfig`
- * with the configs given to the module. It is provided whether or not `lazyConfig` is set, which makes
- * it the way to hand that config to a repository when `lazyConfig` is `true` (`VSRepositoryBase` does it for you).
- *
- * @param contextName Context to look up. Omit it for the default context.
- *
- * @publicApi
- */
-export function InjectVSRepoConfig(contextName?: string) {
-    return Inject(getVSRepoConfigToken(contextName));
 }
 
 /**
