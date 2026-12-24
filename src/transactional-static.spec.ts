@@ -52,6 +52,10 @@ class PlainAdapter {
         return "id";
     }
 
+    getEntityReference() {
+        return this;
+    }
+
     getDbClient() {
         return this.db;
     }
@@ -148,20 +152,17 @@ async function createApp(options: {
                       useFactory: () => ({
                           adapter: options.adapter,
                           dbClient: options.dbClient ?? mainDb,
-                          lazyConfig: true,
                       }),
                   })
                 : VSRepositoryModule.forRoot({
                       adapter: options.adapter,
                       dbClient: options.dbClient ?? mainDb,
-                      lazyConfig: true,
                   }),
             ...(options.otherAdapter
                 ? [
                       VSRepositoryModule.forRoot({
                           adapter: options.otherAdapter,
                           dbClient: otherDb,
-                          lazyConfig: true,
                           contextName: "other",
                       }),
                   ]

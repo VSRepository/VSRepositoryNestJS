@@ -1,11 +1,11 @@
 import { DynamicModule, Module, Provider } from "@nestjs/common";
 import type { Primitive } from "vsrepo";
-import { VSRepoAdapter, VSRepoAdapterConstructor, VSRepoGlobalConfig, VSRepository } from "vsrepo";
-import { resolveRepositoryConfig } from "./resolve-repository-config.js";
+import { EnableSoftDelete, VSRepoAdapter, VSRepoAdapterConstructor, VSRepository } from "vsrepo";
 import { createTransactionManager, VSRepoTransactionManager } from "./transaction-manager.js";
 import {
     AdapterEntity,
     PartialVSRepositoryModuleOptions,
+    ProvidedRepositoryConfig,
     VSRepositoryModuleAsyncOptions,
     VSRepositoryModuleFeatureOptions,
     VSRepositoryModuleOptions,
@@ -16,7 +16,6 @@ import {
     getAdapterToken,
     getDbClientToken,
     getTransactionManagerToken,
-    getVSRepoConfigToken,
     getVSRepoModuleOptionsToken,
     getVSRepositoryToken,
 } from "./utils.js";
@@ -50,11 +49,17 @@ import {
  */
 @Module({})
 export class VSRepositoryModule {
-    private static configureAdapter<T extends VSRepoAdapterConstructor>(options: VSRepositoryModuleOptions<T>): T {
+    /**
+     * Applies the config of a context to the adapters and the repositories created from now on. `contextName`
+     * is a parameter because what the factory of `forRootAsync()` returns doesn't have it.
+     */
+    private static configureContext<T extends VSRepoAdapterConstructor>(
+        options: VSRepositoryModuleOptions<T>,
+        contextName: string | undefined,
+    ): T {
         const {
             dbClient: _,
             contextName: _1,
-            lazyConfig,
             adapter,
             adapterConfig,
             defaultPropagation: _2,
@@ -62,12 +67,10 @@ export class VSRepositoryModule {
             ...vsrepoConfig
         } = options;
 
-        if (!lazyConfig) {
-            VSRepository.setGlobalConfig(vsrepoConfig);
+        VSRepository.setGlobalConfig(vsrepoConfig, contextName);
 
-            if (adapterConfig !== undefined) {
-                adapter.setGlobalConfig?.(adapterConfig);
-            }
+        if (adapterConfig !== undefined) {
+            adapter.setGlobalConfig?.(adapterConfig, contextName);
         }
 
         return adapter;
@@ -78,10 +81,9 @@ export class VSRepositoryModule {
      * is global, so it is imported once (usually in the root module) and the context is available
      * everywhere.
      *
-     * Without `lazyConfig`, the config is applied through the static `VSRepository.setGlobalConfig()`
-     * and `adapter.setGlobalConfig()` when the module initializes, before any repository is created.
-     * Those are process-wide and each call replaces the previous one, so with several contexts the last
-     * one wins: set `lazyConfig: true` on them to leave the static config alone.
+     * The config is applied through the static `VSRepository.setGlobalConfig()` and
+     * `adapter.setGlobalConfig()` when the module initializes, before any repository is created. It only
+     * applies to this context, so contexts don't override each other.
      *
      * @param options Adapter class, db client, config and, optionally, the name of the context.
      *
@@ -100,7 +102,6 @@ export class VSRepositoryModule {
         const adapterClassToken = getAdapterClassToken(options.contextName);
         const VSRepoModuleOptionsToken = getVSRepoModuleOptionsToken(options.contextName);
         const dbClientToken = getDbClientToken(options.contextName);
-        const VSRepoConfigToken = getVSRepoConfigToken(options.contextName);
         const transactionManagerToken = getTransactionManagerToken(options.contextName);
 
         return {
@@ -113,26 +114,13 @@ export class VSRepositoryModule {
                 {
                     provide: adapterClassToken,
                     inject: [VSRepoModuleOptionsToken],
-                    useFactory: (config: VSRepositoryModuleOptions<T>) => this.configureAdapter(config),
+                    useFactory: (config: VSRepositoryModuleOptions<T>) =>
+                        this.configureContext(config, options.contextName),
                 },
                 {
                     provide: dbClientToken,
                     inject: [VSRepoModuleOptionsToken],
                     useFactory: (config: VSRepositoryModuleOptions<T>) => config.dbClient,
-                },
-                {
-                    provide: VSRepoConfigToken,
-                    inject: [VSRepoModuleOptionsToken],
-                    useFactory: ({
-                        adapter: _0,
-                        dbClient: _1,
-                        adapterConfig: _2,
-                        contextName: _3,
-                        lazyConfig: _4,
-                        defaultPropagation: _5,
-                        provideRepositories: _6,
-                        ...config
-                    }: VSRepositoryModuleOptions<T>): VSRepoGlobalConfig => config,
                 },
                 {
                     provide: transactionManagerToken,
@@ -144,13 +132,7 @@ export class VSRepositoryModule {
                     ) => createTransactionManager(dbClientToken, adapterClass, dbClient, config.defaultPropagation),
                 },
             ],
-            exports: [
-                adapterClassToken,
-                dbClientToken,
-                VSRepoConfigToken,
-                VSRepoModuleOptionsToken,
-                transactionManagerToken,
-            ],
+            exports: [adapterClassToken, dbClientToken, VSRepoModuleOptionsToken, transactionManagerToken],
             global: true,
         };
     }
@@ -180,7 +162,6 @@ export class VSRepositoryModule {
         const adapterClassToken = getAdapterClassToken(options.contextName);
         const VSRepoModuleOptionsToken = getVSRepoModuleOptionsToken(options.contextName);
         const dbClientToken = getDbClientToken(options.contextName);
-        const VSRepoConfigToken = getVSRepoConfigToken(options.contextName);
         const transactionManagerToken = getTransactionManagerToken(options.contextName);
         const providers = [];
 
@@ -216,25 +197,13 @@ export class VSRepositoryModule {
             {
                 provide: adapterClassToken,
                 inject: [VSRepoModuleOptionsToken],
-                useFactory: (config: PartialVSRepositoryModuleOptions<T>) => this.configureAdapter(config),
+                useFactory: (config: PartialVSRepositoryModuleOptions<T>) =>
+                    this.configureContext(config, options.contextName),
             },
             {
                 provide: dbClientToken,
                 inject: [VSRepoModuleOptionsToken],
                 useFactory: (config: PartialVSRepositoryModuleOptions<T>) => config.dbClient,
-            },
-            {
-                provide: VSRepoConfigToken,
-                inject: [VSRepoModuleOptionsToken],
-                useFactory: ({
-                    adapter: _0,
-                    dbClient: _1,
-                    adapterConfig: _2,
-                    lazyConfig: _3,
-                    defaultPropagation: _4,
-                    provideRepositories: _5,
-                    ...config
-                }: PartialVSRepositoryModuleOptions<T>): VSRepoGlobalConfig => config,
             },
             {
                 provide: transactionManagerToken,
@@ -251,13 +220,7 @@ export class VSRepositoryModule {
             module: VSRepositoryModule,
             imports: options.imports ?? [],
             providers,
-            exports: [
-                adapterClassToken,
-                dbClientToken,
-                VSRepoConfigToken,
-                VSRepoModuleOptionsToken,
-                transactionManagerToken,
-            ],
+            exports: [adapterClassToken, dbClientToken, VSRepoModuleOptionsToken, transactionManagerToken],
             global: true,
         };
     }
@@ -272,12 +235,14 @@ export class VSRepositoryModule {
      * register the unnamed adapter, injectable with `@InjectAdapter()` or `VSRepoAdapter`.
      * `contextName` selects a non-default context registered through `forRoot()` or `forRootAsync()`.
      *
-     * The `config` is passed to the adapter constructor. When the context uses `lazyConfig`, its
-     * `adapterConfig` is merged first and this feature's `config` takes precedence.
+     * The `config` is passed to the adapter constructor, with the `contextName`, and takes precedence over
+     * the `adapterConfig` of the context.
      *
      * With `provideRepository` (or the context's `provideRepositories`), it also provides a
      * `VSRepository` that uses this adapter, injectable with `@InjectVSRepository(entityName?, contextName?)`.
-     * Pass a `VSRepoConfig` object instead of `true` to merge it over the config of the context.
+     * Pass a config object instead of `true` to override the config of the context or to enable soft delete.
+     * The repository represents its entity in the context: if the entity also has a repository class of its
+     * own, use `false` or `{ registerEntity: false }`.
      *
      * @template A Adapter type, used to type `config`.
      * @template PK Type of the entity's primary key value, used to type `provideRepository.pkName`.
@@ -298,7 +263,7 @@ export class VSRepositoryModule {
      * VSRepositoryModule.forFeature<Prisma7Adapter<User>>({
      *     entityName: "User",
      *     config: { modelName: "user", pkName: "id" },
-     *     provideRepository: { logLevel: VSLogLevel.DEBUG },
+     *     provideRepository: { softDelete: "deletedAt" },
      * });
      * ```
      *
@@ -320,19 +285,13 @@ export class VSRepositoryModule {
 
         providers.push({
             provide: adapterToken,
-            inject: [adapterClassToken, dbClientToken, VSRepoModuleOptionsToken, transactionManagerToken],
+            inject: [adapterClassToken, dbClientToken, transactionManagerToken],
             useFactory: (
                 Adapter: VSRepoAdapterConstructor,
                 dbClient: any,
-                moduleConfig: VSRepositoryModuleOptions<any>,
                 transactionManager: VSRepoTransactionManager,
             ) => {
-                const adapter = new Adapter(
-                    dbClient,
-                    moduleConfig.adapterConfig && moduleConfig.lazyConfig
-                        ? { ...moduleConfig.adapterConfig, ...options.config }
-                        : options.config,
-                );
+                const adapter = new Adapter(dbClient, { ...options.config, contextName: options.contextName });
 
                 transactionManager.attach(adapter);
 
@@ -342,19 +301,19 @@ export class VSRepositoryModule {
 
         if (options.provideRepository !== false) {
             const VSRepositoryToken = getVSRepositoryToken(options.entityName, options.contextName);
-            const VSRepoConfigToken = getVSRepoConfigToken(options.contextName);
 
             providers.push({
                 provide: VSRepositoryToken,
-                inject: [VSRepoModuleOptionsToken, adapterToken, VSRepoConfigToken],
-                useFactory: (
-                    moduleConfig: VSRepositoryModuleOptions<any>,
-                    adapter: A,
-                    globalConfig: VSRepoGlobalConfig,
-                ) => {
+                inject: [VSRepoModuleOptionsToken, adapterToken],
+                useFactory: (moduleConfig: VSRepositoryModuleOptions<any>, adapter: A) => {
                     const provide = options.provideRepository ?? moduleConfig.provideRepositories ?? false;
 
                     if (!provide) return null;
+
+                    const {
+                        softDelete,
+                        ...config
+                    }: ProvidedRepositoryConfig<AdapterEntity<A>, PK> = provide === true ? {} : provide;
 
                     function capitalize(str: string): string {
                         return str.charAt(0).toUpperCase() + str.slice(1);
@@ -365,10 +324,9 @@ export class VSRepositoryModule {
                     const Repository = class extends VSRepository<AdapterEntity<A>, PK> {};
                     Object.defineProperty(Repository, "name", { value: className });
 
-                    return new Repository({
-                        ...resolveRepositoryConfig(globalConfig, typeof provide === "boolean" ? undefined : provide),
-                        adapter,
-                    });
+                    if (softDelete) EnableSoftDelete(softDelete === true ? undefined : softDelete)(Repository);
+
+                    return new Repository({ ...config, contextName: options.contextName, adapter });
                 },
             });
 

@@ -51,6 +51,10 @@ class FakeAdapter {
         return "id";
     }
 
+    getEntityReference() {
+        return this;
+    }
+
     getDbClient() {
         return this.db;
     }
@@ -202,11 +206,10 @@ describe("@Transactional", () => {
         // the db clients are part of the module declaration, so the root module is rebuilt per test
         @Module({
             imports: [
-                VSRepositoryModule.forRoot({ adapter: FakeAdapterClass, dbClient: mainDb, lazyConfig: true }),
+                VSRepositoryModule.forRoot({ adapter: FakeAdapterClass, dbClient: mainDb }),
                 VSRepositoryModule.forRoot({
                     adapter: FakeAdapterClass,
                     dbClient: otherDb,
-                    lazyConfig: true,
                     contextName: "other",
                 }),
                 FeatureModule,

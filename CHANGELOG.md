@@ -6,6 +6,64 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [0.2.0] - 2026-12-24
+
+### Added
+
+- **Isolated contexts.** The config of a `forRoot()`/`forRootAsync()` now only applies to its own context, both in the repositories and in the adapters, and `forFeature()` passes the `contextName` to the adapter. A class that extends `VSRepository` directly belongs to the context of its adapter, with nothing to configure
+- `softDelete` in the `provideRepository` object of `forFeature()`: enables soft delete in the provided repository, as `@EnableSoftDelete` does on a class. Pass the name of the field, or `true` to use the `softDeleteField` of the context
+- `ProvidedRepositoryConfig<E, PK>` type: the config object of `provideRepository`
+
+### Changed
+
+- **Breaking:** the constructor of `VSRepositoryBase()` only receives the adapter
+- **Breaking:** the repository of `provideRepository`/`provideRepositories` represents its entity in the context. If the entity also has a repository class of its own, the application fails to start: use `provideRepository: false`, or `{ registerEntity: false }`, in its `forFeature()`
+- **Breaking:** requires a `vsrepo` and an adapter with support for contexts and `getEntityReference()`
+- `vsrepo` peer dependency updated to `^3.0.0-dev.13`
+
+### Removed
+
+- **Breaking:** `lazyConfig`, `InjectVSRepoConfig()` and `getVSRepoConfigToken()`. They existed to keep contexts from overriding each other, which no longer happens
+
+### Migration
+
+- Remove `lazyConfig` from `forRoot()`/`forRootAsync()`
+- In subclasses of `VSRepositoryBase()` with their own constructor, remove the `@InjectVSRepoConfig()` parameter and replace `super(adapter, config)` with `super(adapter)`
+- In classes that extend `VSRepository`, remove the `@InjectVSRepoConfig()` parameter and replace `super({ ...config, adapter })` with `super({ adapter })`
+
+### Documentation
+
+- Documented soft delete in loaded relations and isolated contexts in the README (EN and pt-BR)
+
+## [0.2.0] - 2026-12-24 (Português)
+
+### Adicionado
+
+- **Contextos isolados.** A config de um `forRoot()`/`forRootAsync()` agora só vale para o próprio contexto, tanto nos repositories quanto nos adapters, e o `forFeature()` passa o `contextName` ao adapter. Uma classe que estende o `VSRepository` diretamente pertence ao contexto do adapter dela, sem nada para configurar
+- `softDelete` no objeto do `provideRepository` do `forFeature()`: habilita o soft delete no repository fornecido, como o `@EnableSoftDelete` faz em uma classe. Passe o nome do campo, ou `true` para usar o `softDeleteField` do contexto
+- Tipo `ProvidedRepositoryConfig<E, PK>`: o objeto de config do `provideRepository`
+
+### Alterado
+
+- **Breaking:** o construtor do `VSRepositoryBase()` só recebe o adapter
+- **Breaking:** o repository do `provideRepository`/`provideRepositories` representa a entidade dele no contexto. Se a entidade também tem uma classe de repository própria, a aplicação falha ao iniciar: use `provideRepository: false`, ou `{ registerEntity: false }`, no `forFeature()` dela
+- **Breaking:** exige um `vsrepo` e um adapter com suporte a contextos e ao `getEntityReference()`
+- A peer dependency `vsrepo` foi atualizada para a `^3.0.0-dev.13`
+
+### Removido
+
+- **Breaking:** `lazyConfig`, `InjectVSRepoConfig()` e `getVSRepoConfigToken()`. Eles existiam para um contexto não sobrescrever o outro, o que não acontece mais
+
+### Migração
+
+- Remova o `lazyConfig` do `forRoot()`/`forRootAsync()`
+- Nas subclasses do `VSRepositoryBase()` com construtor próprio, remova o parâmetro `@InjectVSRepoConfig()` e troque `super(adapter, config)` por `super(adapter)`
+- Nas classes que estendem o `VSRepository`, remova o parâmetro `@InjectVSRepoConfig()` e troque `super({ ...config, adapter })` por `super({ adapter })`
+
+### Documentação
+
+- Documentados o soft delete nas relações carregadas e os contextos isolados no README (EN e pt-BR)
+
 ## [0.1.4] - 2026-12-22
 
 ### Added

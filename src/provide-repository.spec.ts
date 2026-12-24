@@ -3,7 +3,7 @@ import { DynamicModule, Injectable, Module, Type } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { VSLogLevel, VSRepository, type VSRepoAdapter, type VSRepoAdapterConstructor } from "vsrepo";
 import type { AdapterEntity, VSRepositoryModuleFeatureOptions } from "./types.js";
-import { getVSRepoConfigToken, getVSRepositoryToken, InjectVSRepository } from "./utils.js";
+import { getVSRepositoryToken, InjectVSRepository } from "./utils.js";
 import { VSRepositoryModule } from "./vsrepository.module.js";
 
 type User = { id: string; uuid: string; name: string; age: number };
@@ -23,6 +23,10 @@ class FakeAdapter {
 
     getPkName() {
         return "id";
+    }
+
+    getEntityReference() {
+        return this;
     }
 
     getDbClient() {
@@ -56,7 +60,7 @@ async function createApp(options: {
 }) {
     const mainDb = new FakeDb("main");
     const otherDb = new FakeDb("other");
-    const rootOptions = { adapter: FakeAdapterClass, dbClient: mainDb, lazyConfig: true, ...quiet, ...options.root };
+    const rootOptions = { adapter: FakeAdapterClass, dbClient: mainDb, ...quiet, ...options.root };
 
     @Module({ imports: options.features, providers: options.providers ?? [] })
     class FeatureModule {}
@@ -71,7 +75,6 @@ async function createApp(options: {
                       VSRepositoryModule.forRoot({
                           adapter: FakeAdapterClass,
                           dbClient: otherDb,
-                          lazyConfig: true,
                           contextName: "other",
                           provideRepositories: true,
                           ...quiet,
@@ -302,8 +305,10 @@ describe("provideRepository / provideRepositories", () => {
 
     describe("module options", () => {
         it.each([false, true])(
-            "keeps provideRepositories out of the injected VSRepoGlobalConfig (forRootAsync: %s)",
+            "keeps provideRepositories out of VSRepository.setGlobalConfig() (forRootAsync: %s)",
             async async => {
+                const spy = vi.spyOn(VSRepository, "setGlobalConfig");
+
                 const created = await createApp({
                     features: [VSRepositoryModule.forFeature({ config: {} })],
                     root: { provideRepositories: true },
@@ -311,24 +316,11 @@ describe("provideRepository / provideRepositories", () => {
                 });
                 app = created.app;
 
-                expect(app.get(getVSRepoConfigToken())).not.toHaveProperty("provideRepositories");
+                expect(spy.mock.calls).toEqual([[quiet, undefined]]);
+
+                spy.mockRestore();
             },
         );
-
-        it("keeps provideRepositories out of VSRepository.setGlobalConfig() without lazyConfig", async () => {
-            const spy = vi.spyOn(VSRepository, "setGlobalConfig");
-
-            const created = await createApp({
-                features: [VSRepositoryModule.forFeature({ config: {} })],
-                root: { provideRepositories: true, lazyConfig: false },
-            });
-            app = created.app;
-
-            expect(spy).toHaveBeenCalled();
-            expect(spy.mock.calls[0]![0]).not.toHaveProperty("provideRepositories");
-
-            spy.mockRestore();
-        });
     });
 
     // compile-time checks: `tsc` (bun run typecheck) fails if they stop holding
@@ -349,6 +341,16 @@ describe("provideRepository / provideRepositories", () => {
             };
 
             expect([ok, wrongType]).toHaveLength(2);
+        });
+
+        it("checks softDelete against the fields of the entity", () => {
+            type Provide = VSRepositoryModuleFeatureOptions<VSRepoAdapter<User>, string>["provideRepository"];
+
+            const ok: Provide[] = [{ softDelete: true }, { softDelete: "name" }];
+            // @ts-expect-error not a field of User
+            const unknownField: Provide = { softDelete: "deletedAt" };
+
+            expect([...ok, unknownField]).toHaveLength(3);
         });
 
         it("accepts any pkName when the adapter type is any", () => {
