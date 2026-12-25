@@ -202,7 +202,10 @@ describe("contexts and soft delete in loaded relations", () => {
             await repositoryOf<User>(app, "User").find();
             await repositoryOf<Post>(app, "Post").find();
 
-            expect(prisma.user.findMany.mock.calls.map(([args]: any) => args.where)).toEqual([{ deletedAt: null }, {}]);
+            expect(prisma.user.findMany.mock.calls.map(([args]: any) => args.where)).toEqual([
+                { AND: [{ deletedAt: null }] },
+                {},
+            ]);
         });
 
         it("uses the softDeleteField of the context with softDelete: true", async () => {
@@ -214,7 +217,7 @@ describe("contexts and soft delete in loaded relations", () => {
 
             await repositoryOf<User>(app, "User").find();
 
-            expect(prisma.user.findMany.mock.calls[0][0].where).toEqual({ deletedAt: null });
+            expect(prisma.user.findMany.mock.calls[0][0].where).toEqual({ AND: [{ deletedAt: null }] });
         });
 
         it("applies see to the relations, through several provided repositories", async () => {
@@ -235,7 +238,10 @@ describe("contexts and soft delete in loaded relations", () => {
             await repositoryOf<User>(app, "User").find({}, { relations: { posts: { comments: true } } });
 
             expect(prisma.user.findMany.mock.calls[0][0].include).toEqual({
-                posts: { where: { deletedAt: null }, include: { comments: { where: { removedAt: null } } } },
+                posts: {
+                    where: { AND: [{ deletedAt: null }] },
+                    include: { comments: { where: { AND: [{ removedAt: null }] } } },
+                },
             });
         });
 
@@ -276,7 +282,7 @@ describe("contexts and soft delete in loaded relations", () => {
                 await repositoryOf<User>(app, "User").find({}, { relations: { posts: true } });
 
                 expect(prisma.user.findMany.mock.calls[0][0].include).toEqual({
-                    posts: { where: { deletedAt: null } },
+                    posts: { where: { AND: [{ deletedAt: null }] } },
                 });
             });
         });
