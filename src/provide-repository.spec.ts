@@ -343,14 +343,14 @@ describe("provideRepository / provideRepositories", () => {
             expect([ok, wrongType]).toHaveLength(2);
         });
 
-        it("checks softDelete against the fields of the entity", () => {
+        it("accepts a boolean or any field name in softDelete, like @EnableSoftDelete", () => {
             type Provide = VSRepositoryModuleFeatureOptions<VSRepoAdapter<User>, string>["provideRepository"];
 
-            const ok: Provide[] = [{ softDelete: true }, { softDelete: "name" }];
-            // @ts-expect-error not a field of User
-            const unknownField: Provide = { softDelete: "deletedAt" };
+            const ok: Provide[] = [{ softDelete: true }, { softDelete: "name" }, { softDelete: "deletedAt" }];
+            // @ts-expect-error not a boolean or a string
+            const wrongType: Provide = { softDelete: 1 };
 
-            expect([...ok, unknownField]).toHaveLength(3);
+            expect([...ok, wrongType]).toHaveLength(4);
         });
 
         it("accepts any pkName when the adapter type is any", () => {

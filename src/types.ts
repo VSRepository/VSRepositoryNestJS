@@ -195,7 +195,7 @@ export type ProvidedRepositoryConfig<E, PK> = Omit<VSRepoConfig<E, PK>, "adapter
      *
      * @default false
      */
-    softDelete?: boolean | (keyof E & string);
+    softDelete?: boolean | (keyof E & string) | (string & {});
 };
 
 /**
