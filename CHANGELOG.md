@@ -6,6 +6,18 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [0.2.1] - 2026-12-26
+
+### Changed
+
+- `vsrepo` peer dependency updated to `^3.0.0-dev.14`
+
+## [0.2.1] - 2026-12-26 (Português)
+
+### Alterado
+
+- A peer dependency `vsrepo` foi atualizada para a `^3.0.0-dev.14`
+
 ## [0.2.0] - 2026-12-24
 
 ### Added
