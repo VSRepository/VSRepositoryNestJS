@@ -567,9 +567,9 @@ async checkout(dto: CheckoutDto) {
 ### Things to know
 
 - **`getDbClient()` changes meaning inside a scope.** It is documented as the client used outside of transactions; inside `@Transactional` it returns the transaction client.
-- **The method becomes asynchronous.** A synchronous method decorated with `@Transactional` returns a promise.
+- **The method must be `async`.** Otherwise, `@Transactional` throws when the class is loaded.
 - **Don't leave work running.** Promises that aren't awaited and keep running after the method returns would use a transaction that has already ended.
-- **Observables aren't supported.** In a method that returns an `Observable`, the transaction ends as soon as it is returned, and Nest only subscribes to it after that: what it writes is outside of the transaction and **isn't rolled back** on an error. Return a promise instead, e.g. with `await lastValueFrom(observable)` inside the method.
+- **Generators and Observables aren't supported.** They only run after the method returns, when the transaction has already ended: what they write **isn't rolled back** on an error. Consume them inside an `async` method instead, with `for await` or `await lastValueFrom(observable)`. An `async` method that returns an `Observable` isn't detected.
 - **Objects that Nest doesn't create use the last manager of the context.** Nest gives each provider and controller its own transaction manager. In static methods and in objects created with `new` or in a `useFactory`, `@Transactional` uses the last one created, which may be another one when the context has one db client per request or there are several applications in the process.
 - **Only repositories take part.** A db client used directly (e.g. `prisma.user.findMany()`) doesn't. Read the transaction with `VSRepoTransactionManager.current()` if you need it.
 - **The adapter must implement `execInTransaction`.** When the adapter class doesn't have the static hook, `@Transactional` and `manager.run()` throw an error explaining it, without running the method, whenever they have to open a transaction.

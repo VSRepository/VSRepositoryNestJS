@@ -11,6 +11,7 @@ All notable changes to this project will be documented in this file.
 ### Changed
 
 - `vsrepo` peer dependency updated to `^3.0.0-dev.17`
+- **Breaking:** `@Transactional()` now only accepts `async` methods, and throws when the class is loaded otherwise. Before, generators and methods that return an `Observable` ran outside of the transaction, **without a rollback**. Add `async` to the methods that return a promise, and put `@Transactional()` below the decorators that replace the method with a regular function
 - A repository that extends `VSRepositoryBase()` with a constructor whose first parameter is another dependency now fails on creation with a clear error. Before, that parameter received the adapter, and the error only appeared when it was used. Move the adapter to the first position or use `@Inject()` in the parameter
 - A repository of `VSRepositoryBase({ contextName })` now fails on creation when the adapter it receives is of another context. Before, with the unnamed adapter, it silently used the database of the other context
 - `forRoot()`/`forRootAsync()` reset the context when the module initializes, in `VSRepository` and in the adapter (with its optional static `resetContext()`), and always set the config of the adapter. What was set by hand before it, with the static `setGlobalConfig()` of the adapter, is replaced even without `adapterConfig`
@@ -32,7 +33,7 @@ All notable changes to this project will be documented in this file.
 ### Documentation
 
 - Documented in the README (EN and pt-BR) how to use `lazyDynamicMethods` when Nest doesn't call `onModuleInit`, such as in request-scoped repositories
-- Documented that `@Transactional()` doesn't support methods that return an `Observable`, how to run outside of the active transaction in MikroORM with an explicit `db`, and that `emitDecoratorMetadata` is required to inject by type
+- Documented how to run outside of the active transaction in MikroORM with an explicit `db`, and that `emitDecoratorMetadata` is required to inject by type
 - Added warnings about running `NESTED` methods in parallel and about using more than one MikroORM instance
 - Fixed the example of the unnamed adapter with `provideRepository`, which was missing the `pkName`
 
@@ -41,6 +42,7 @@ All notable changes to this project will be documented in this file.
 ### Alterado
 
 - A peer dependency `vsrepo` foi atualizada para a `^3.0.0-dev.17`
+- **Breaking:** O `@Transactional()` agora só aceita métodos `async` e, caso contrário, lança um erro quando a classe é carregada. Antes, generators e métodos que retornam um `Observable` executavam fora da transação, **sem rollback**. Adicione `async` aos métodos que retornam uma promise e coloque o `@Transactional()` abaixo dos decorators que trocam o método por uma função comum
 - Um repository que estende o `VSRepositoryBase()` com um construtor cujo primeiro parâmetro é outra dependência agora falha ao ser criado, com um erro claro. Antes, esse parâmetro recebia o adapter, e o erro só aparecia quando ele era usado. Mova o adapter para a primeira posição ou use `@Inject()` no parâmetro
 - Um repository do `VSRepositoryBase({ contextName })` agora falha ao ser criado quando o adapter que ele recebe é de outro contexto. Antes, com o adapter sem nome, ele usava em silêncio o banco do outro contexto
 - O `forRoot()`/`forRootAsync()` redefine o contexto quando o módulo inicializa, no `VSRepository` e no adapter (com o `resetContext()` estático opcional dele), e sempre define a config do adapter. O que foi definido à mão antes dele, com o `setGlobalConfig()` estático do adapter, é substituído mesmo sem `adapterConfig`
@@ -62,7 +64,7 @@ All notable changes to this project will be documented in this file.
 ### Documentação
 
 - Documentado no README (EN e pt-BR) como usar o `lazyDynamicMethods` quando o Nest não chama o `onModuleInit`, como em repositories com escopo de request
-- Documentado que o `@Transactional()` não suporta métodos que retornam um `Observable`, como executar fora da transação ativa no MikroORM com um `db` explícito, e que o `emitDecoratorMetadata` é necessário para injetar pelo tipo
+- Documentado como executar fora da transação ativa no MikroORM com um `db` explícito, e que o `emitDecoratorMetadata` é necessário para injetar pelo tipo
 - Adicionados avisos sobre executar métodos `NESTED` em paralelo e sobre usar mais de uma instância do MikroORM
 - Corrigido o exemplo do adapter sem nome com `provideRepository`, em que faltava o `pkName`
 

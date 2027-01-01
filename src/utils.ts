@@ -15,7 +15,7 @@ import { VSRepoAdapter, VSRepository } from "vsrepo";
  * @publicApi
  */
 export function getAdapterToken(entityName?: string, contextName?: string): string | typeof VSRepoAdapter {
-    return entityName ? `VSRepoAdapter(${entityName}${contextName ? `:${contextName}` : ""})` : VSRepoAdapter;
+    return entityName ? `VSRepoAdapter(${entityName}${contextName ? `:__:${contextName}` : ""})` : VSRepoAdapter;
 }
 
 /**
@@ -125,7 +125,7 @@ export function InjectTransactionManager(contextName?: string) {
  * @publicApi
  */
 export function getVSRepositoryToken(entityName?: string, contextName?: string): string | typeof VSRepository {
-    return entityName ? `VSRepository(${entityName}${contextName ? `:${contextName}` : ""})` : VSRepository;
+    return entityName ? `VSRepository(${entityName}${contextName ? `:__:${contextName}` : ""})` : VSRepository;
 }
 
 /**

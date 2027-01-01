@@ -172,11 +172,6 @@ class Service {
         return label;
     }
 
-    @Transactional()
-    syncMethod() {
-        return 42;
-    }
-
     @Transactional({ contextName: "missing" })
     async missingContext() {
         return 1;
@@ -304,11 +299,6 @@ describe("@Transactional", () => {
 
         expect(new Set(txIds).size).toBe(2);
         expect(mainDb.events.filter(e => e.startsWith("commit"))).toHaveLength(2);
-    });
-
-    it("turns a sync method into an async one that still returns its value", async () => {
-        await expect(service.syncMethod()).resolves.toBe(42);
-        expect(mainDb.events).toEqual(["begin main-tx1", "commit main-tx1"]);
     });
 
     it("fails with a clear error when the context isn't initialized, as a rejection", async () => {
@@ -520,6 +510,27 @@ describe("@Transactional decorator", () => {
     it("rejects being applied to something that isn't a method", () => {
         expect(() => Transactional()({}, "x", { value: 1 } as TypedPropertyDescriptor<unknown>)).toThrow(
             "only be applied to methods",
+        );
+    });
+
+    it.each([
+        ["a sync method", { list() {} }],
+        ["a generator", { *list() {} }],
+        ["an async generator", { async *list() {} }],
+        [
+            "an async method already replaced by a sync function",
+            {
+                list: (
+                    (fn: () => unknown) => () =>
+                        fn()
+                )(async () => 1),
+            },
+        ],
+    ])("rejects being applied to %s", (_name, target) => {
+        const descriptor = Object.getOwnPropertyDescriptor(target, "list") as TypedPropertyDescriptor<unknown>;
+
+        expect(() => Transactional()(target, "list", descriptor)).toThrow(
+            "can only be applied to async methods, and 'list' isn't one",
         );
     });
 

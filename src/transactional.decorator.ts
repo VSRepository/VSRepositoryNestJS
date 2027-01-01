@@ -15,9 +15,9 @@ import { getDbClientToken, getTransactionManagerToken } from "./utils.js";
  *   called by another one) depends on `propagation`. By default (`NESTED`, or the `defaultPropagation`
  *   of the context) the method opens a save point in it; `REQUIRED` takes part in it, `REQUIRES_NEW`
  *   opens an independent transaction, and so on (see `VSRepoPropagation`).
- * - The method becomes asynchronous. Work left running after it returns (promises that are not
- *   awaited) would use a transaction that already ended. For the same reason, a method that returns an
- *   `Observable` isn't supported: it is only subscribed to after the transaction ends.
+ * - The method must be `async`, or the decorator throws. Generators and methods that return an
+ *   `Observable` aren't supported: they only run after the transaction ends. For the same reason, don't
+ *   leave work running after the method returns (promises that are not awaited).
  * - Only the repositories of the context take part. A db client used directly doesn't.
  * - The transaction is opened with the static `execInTransaction()` of the adapter class, so the
  *   adapter of the context must implement it (and, for `NESTED`, open a nested transaction when it
@@ -55,13 +55,19 @@ export function Transactional<T extends VSRepoOrmTypes = VSRepoOrmTypes>(
     // the same for every method of the class that uses the context; a symbol, so it can't clash with a field of the class
     const managerProperty = Symbol.for(`VSRepoTransactionManager(${contextName ?? ""})`);
 
-    return (target, _propertyKey, descriptor?: PropertyDescriptor) => {
+    return (target, propertyKey, descriptor?: PropertyDescriptor) => {
         // there is no descriptor when it is applied to a class or to a property
         if (typeof descriptor?.value !== "function") {
             throw new Error("@Transactional can only be applied to methods.");
         }
 
         const original = descriptor.value;
+
+        if (original.constructor.name !== "AsyncFunction") {
+            throw new Error(
+                `@Transactional can only be applied to async methods, and '${String(propertyKey)}' isn't one.`,
+            );
+        }
 
         // Nest fills the property when it creates the object, with the manager that object should use. Optional, so the
         // class still works without the module, until the method is called. In a static method there is no object
