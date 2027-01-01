@@ -254,7 +254,7 @@ As opções são as do [`VSRepoConfig`](https://github.com/VSRepository/VSReposi
 - A config vem do módulo, e as opções que você passa têm prioridade sobre ela.
 - O adapter é sempre o injetado.
 - Com `lazyDynamicMethods`, os dynamic e query methods são resolvidos no `onModuleInit`. Uma subclasse que sobrescreve o `onModuleInit` precisa chamar `super.onModuleInit()` ou `this.resolveDynamicMethods({ skipIfResolved: true })`.
-- Uma subclasse pode declarar o próprio construtor para injetar mais dependências. Ela recebe o adapter e o repassa ao `super`:
+- Uma subclasse pode declarar o próprio construtor para injetar mais dependências. O adapter precisa ser o primeiro parâmetro, e é repassado ao `super`:
 
 ```typescript
 @Injectable()
@@ -606,7 +606,7 @@ No contexto padrão o manager é fornecido sob a própria classe `VSRepoTransact
 
 - Node.js `>=22.12`
 - `@nestjs/common` e `@nestjs/core` `^11.0.5 || ^12.0.0`
-- `vsrepo` `^3.0.0-dev.16`
+- `vsrepo` `^3.0.0-dev.17`
 - Um adapter para o seu banco, como o [`@vsrepo/prisma7-adapter`](https://github.com/VSRepository/VSRepoPrisma7Adapter)
 - Para usar o `@Transactional`, um adapter que implemente o `execInTransaction` estático; para o `NESTED` padrão, um que também abra uma transação aninhada quando recebe uma transação como `db` (senão, defina `defaultPropagation` como `REQUIRED`)
 - `experimentalDecorators` habilitado no seu `tsconfig.json`

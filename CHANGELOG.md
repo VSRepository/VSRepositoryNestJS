@@ -10,7 +10,9 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
-- `vsrepo` peer dependency updated to `^3.0.0-dev.16`
+- `vsrepo` peer dependency updated to `^3.0.0-dev.17`
+- A repository that extends `VSRepositoryBase()` with a constructor whose first parameter is another dependency now fails on creation with a clear error. Before, that parameter received the adapter, and the error only appeared when it was used. Move the adapter to the first position or use `@Inject()` in the parameter
+- `forRoot()`/`forRootAsync()` reset the context when the module initializes, in `VSRepository` and in the adapter (with its optional static `resetContext()`), and always set the config of the adapter. What was set by hand before it, with the static `setGlobalConfig()` of the adapter, is replaced even without `adapterConfig`
 - When the context isn't initialized, a `@Transactional()` method now rejects its promise instead of throwing synchronously, so `.catch()` also gets the error
 - `VSRepoTransactionManager` implements `onApplicationShutdown` instead of `onModuleDestroy`
 
@@ -20,6 +22,8 @@ All notable changes to this project will be documented in this file.
 - `@Transactional()` no longer fails with "VSRepositoryModule is not initialized" in the requests that are still in progress during `app.close()`
 - `repository.transaction(fn, { db: null })` now joins the active transaction, as it does without `db`, instead of opening another one
 - `@Transactional()` applied to a class or to a property now throws the error that explains it can only be applied to methods, instead of a `TypeError`
+- A second application in the same process, such as in tests, no longer inherits the `adapterConfig` and the registered entities of the previous one, nor fails with "already registered"
+- With `moduleIdGeneratorAlgorithm: "deep-hash"`, `forFeature()` modules with the same name (or without one) and different configs are no longer taken as the same module
 
 ### Documentation
 
@@ -29,7 +33,9 @@ All notable changes to this project will be documented in this file.
 
 ### Alterado
 
-- A peer dependency `vsrepo` foi atualizada para a `^3.0.0-dev.16`
+- A peer dependency `vsrepo` foi atualizada para a `^3.0.0-dev.17`
+- Um repository que estende o `VSRepositoryBase()` com um construtor cujo primeiro parâmetro é outra dependência agora falha ao ser criado, com um erro claro. Antes, esse parâmetro recebia o adapter, e o erro só aparecia quando ele era usado. Mova o adapter para a primeira posição ou use `@Inject()` no parâmetro
+- O `forRoot()`/`forRootAsync()` redefine o contexto quando o módulo inicializa, no `VSRepository` e no adapter (com o `resetContext()` estático opcional dele), e sempre define a config do adapter. O que foi definido à mão antes dele, com o `setGlobalConfig()` estático do adapter, é substituído mesmo sem `adapterConfig`
 - Quando o contexto não foi inicializado, um método `@Transactional()` agora rejeita a promise em vez de lançar o erro de forma síncrona, então o `.catch()` também o recebe
 - O `VSRepoTransactionManager` implementa `onApplicationShutdown` em vez de `onModuleDestroy`
 
@@ -39,6 +45,8 @@ All notable changes to this project will be documented in this file.
 - O `@Transactional()` não falha mais com "VSRepositoryModule is not initialized" nas requisições ainda em andamento durante o `app.close()`
 - O `repository.transaction(fn, { db: null })` agora entra na transação ativa, como já faz sem `db`, em vez de abrir outra
 - O `@Transactional()` aplicado em uma classe ou propriedade agora lança o erro que explica que ele só pode ser aplicado em métodos, em vez de um `TypeError`
+- Uma segunda aplicação no mesmo processo, como em testes, não herda mais o `adapterConfig` e as entidades registradas da anterior, nem falha com "already registered"
+- Com `moduleIdGeneratorAlgorithm: "deep-hash"`, módulos do `forFeature()` com o mesmo nome (ou sem nome) e configs diferentes não são mais tratados como o mesmo módulo
 
 ### Documentação
 

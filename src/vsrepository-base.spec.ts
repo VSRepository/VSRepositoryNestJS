@@ -288,6 +288,73 @@ describe("VSRepositoryBase", () => {
         });
     });
 
+    describe("position of the adapter in the constructor", () => {
+        @Injectable()
+        class Clock {}
+
+        /** TypeScript emits this metadata with `emitDecoratorMetadata`, but Vitest doesn't. */
+        const emitTypes = (repository: Type, ...types: unknown[]) =>
+            Reflect.defineMetadata("design:paramtypes", types, repository);
+
+        const create = (repository: Type) =>
+            createApp({ providers: [Clock, repository], features: [VSRepositoryModule.forFeature({ config: {} })] });
+
+        it("fails on startup when a dependency is in the place of the adapter", async () => {
+            @Injectable()
+            class UserRepository extends VSRepositoryBase<User, string>(quiet) {
+                constructor(_clock: any, adapter: any) {
+                    super(adapter);
+                }
+            }
+            emitTypes(UserRepository, Clock, VSRepoAdapter);
+
+            @Injectable()
+            class ChildRepository extends UserRepository {}
+
+            const message = "the adapter must be the first parameter of the constructor, but the first one is 'Clock'";
+            await expect(create(UserRepository)).rejects.toThrow(`UserRepository: ${message}`);
+            await expect(create(ChildRepository)).rejects.toThrow(`ChildRepository: ${message}`);
+        });
+
+        it("accepts a dependency in the first position when it has its own @Inject", async () => {
+            @Injectable()
+            class UserRepository extends VSRepositoryBase<User, string>(quiet) {
+                constructor(
+                    @Inject(Clock) readonly clock: any,
+                    adapter: any,
+                ) {
+                    super(adapter);
+                }
+            }
+            emitTypes(UserRepository, Clock, VSRepoAdapter);
+
+            app = (await create(UserRepository)).app;
+
+            expect(app.get(UserRepository).clock).toBeInstanceOf(Clock);
+        });
+
+        it.each([
+            ["VSRepoAdapter", VSRepoAdapter],
+            ["the class of the adapter", FakeAdapter],
+            ["an interface", Object],
+        ])("accepts the adapter first, typed as %s", async (_, type) => {
+            @Injectable()
+            class UserRepository extends VSRepositoryBase<User, string>(quiet) {
+                constructor(
+                    adapter: any,
+                    readonly clock: any,
+                ) {
+                    super(adapter);
+                }
+            }
+            emitTypes(UserRepository, type, Clock);
+
+            app = (await create(UserRepository)).app;
+
+            expect(app.get(UserRepository).clock).toBeInstanceOf(Clock);
+        });
+    });
+
     describe("lazyDynamicMethods", () => {
         /**
          * Returns a function that counts how many times the methods were resolved. A skipped call
