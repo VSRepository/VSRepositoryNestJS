@@ -84,6 +84,9 @@ export class VSRepoTransactionManager<T extends VSRepoOrmTypes = VSRepoOrmTypes>
         this.detachedKey = Symbol(`VSRepoDetachedDbClient(${String(key)})`);
     }
 
+    /** Key, in the scope, that tells it is inside `repository.transaction()` (see `insideRepositoryTransaction()`). */
+    private readonly repositoryTransactionKey = Symbol("VSRepoRepositoryTransaction");
+
     /** Key, in the scope, of the active transaction of this manager. */
     private readonly scopeKey: symbol;
 
@@ -122,13 +125,16 @@ export class VSRepoTransactionManager<T extends VSRepoOrmTypes = VSRepoOrmTypes>
 
         adapter.getDbClient = () => this.current() ?? this.detached() ?? rawGetDbClient();
         adapter.runInTransaction = ((fn, options) => {
-            if (options?.db != null) return rawRunInTransaction(fn, options);
+            if (options?.db != null) return rawRunInTransaction(this.insideRepositoryTransaction(fn), options);
 
             const tx = this.current();
             if (tx !== undefined) return fn(tx);
 
             const detached = this.detached();
-            return rawRunInTransaction(fn, detached === undefined ? options : { ...options, db: detached });
+            return rawRunInTransaction(
+                this.insideRepositoryTransaction(fn),
+                detached === undefined ? options : { ...options, db: detached },
+            );
         }) as VSRepoAdapter["runInTransaction"];
     }
 
@@ -178,7 +184,11 @@ export class VSRepoTransactionManager<T extends VSRepoOrmTypes = VSRepoOrmTypes>
             case VSRepoPropagation.REQUIRED:
                 return active !== undefined ? fn() : this.open(this.independentClient(), fn, transactionOptions);
             case VSRepoPropagation.REQUIRES_NEW:
-                return this.open(this.independentClient(), fn, transactionOptions);
+                return this.open(
+                    this.isInsideRepositoryTransaction() ? this.detach(this.dbClient) : this.independentClient(),
+                    fn,
+                    transactionOptions,
+                );
             case VSRepoPropagation.NESTED:
                 return this.open(active ?? this.independentClient(), fn, transactionOptions);
             case VSRepoPropagation.SUPPORTS:
@@ -198,10 +208,28 @@ export class VSRepoTransactionManager<T extends VSRepoOrmTypes = VSRepoOrmTypes>
                 }
                 return fn();
             case VSRepoPropagation.NOT_SUPPORTED:
-                return active === undefined ? fn() : this.suspend(fn);
+                return active !== undefined || (this.isInsideRepositoryTransaction() && this.detached() === undefined)
+                    ? this.suspend(fn)
+                    : fn();
             default:
                 throw new Error(`Unknown transaction propagation '${String(propagation)}'.`);
         }
+    }
+
+    /**
+     * Marks the scope while `fn` runs in a transaction opened by `repository.transaction()`. It isn't the active
+     * transaction of the manager (its `tx` is passed by hand), but an ORM with an implicit transaction context still
+     * resolves the context's db client to it, so `REQUIRES_NEW` and `NOT_SUPPORTED` have to detach from it. The other
+     * propagations don't: `REQUIRED` and `NESTED` keep taking part in it through the ORM.
+     */
+    private insideRepositoryTransaction<R>(fn: (tx: any) => Promise<R>): (tx: any) => Promise<R> {
+        const scope = new Map(transactionStorage.getStore()).set(this.repositoryTransactionKey, true);
+
+        return tx => transactionStorage.run(scope, () => fn(tx));
+    }
+
+    private isInsideRepositoryTransaction(): boolean {
+        return transactionStorage.getStore()?.has(this.repositoryTransactionKey) ?? false;
     }
 
     /**

@@ -20,6 +20,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- `REQUIRES_NEW` and `NOT_SUPPORTED` are now independent inside `repository.transaction()` with an adapter that implements `detachDbClient()`, such as the MikroORM one. Before, they took part in its transaction, and **what they wrote was lost** if it was rolled back
 - `@Transactional()` no longer uses the database of another manager of the same context. Before, with one db client per request or with several applications in the same process, it used the last manager created and could **write to the wrong database**, and a repository could join a transaction of another application
 - A lazy subclass of `VSRepositoryBase()` that calls `resolveDynamicMethods()` in its constructor no longer has the methods resolved again on `onModuleInit`, nor logs the misleading `WARN`
 - `@Transactional()` no longer fails with "VSRepositoryModule is not initialized" in the requests that are still in progress during `app.close()`
@@ -49,6 +50,7 @@ All notable changes to this project will be documented in this file.
 
 ### Corrigido
 
+- O `REQUIRES_NEW` e o `NOT_SUPPORTED` agora são independentes dentro do `repository.transaction()` com um adapter que implementa o `detachDbClient()`, como o do MikroORM. Antes, eles participavam da transação dele, e **o que gravavam era perdido** se ela sofresse rollback
 - O `@Transactional()` não usa mais o banco de outro manager do mesmo contexto. Antes, com um db client por requisição ou com várias aplicações no mesmo processo, ele usava o último manager criado e podia **gravar no banco errado**, e um repository podia entrar em uma transação de outra aplicação
 - Uma subclasse lazy de `VSRepositoryBase()` que chama `resolveDynamicMethods()` no construtor não tem mais os métodos resolvidos de novo no `onModuleInit`, nem loga o `WARN` enganoso
 - O `@Transactional()` não falha mais com "VSRepositoryModule is not initialized" nas requisições ainda em andamento durante o `app.close()`

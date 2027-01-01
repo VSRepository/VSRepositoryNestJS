@@ -560,6 +560,48 @@ describe("@Transactional propagation with an adapter that implements detachDbCli
         });
     });
 
+    describe("inside repository.transaction(), outside of any scope", () => {
+        const insideRepositoryTransaction = (fn: () => Promise<unknown>) => service.users.transaction(async () => fn());
+
+        it("opens REQUIRES_NEW from a detached client", async () => {
+            await insideRepositoryTransaction(() => service.requiresNew());
+
+            expect(detachCalls).toEqual([mainDb]);
+            expect(isDetached(execCalls[0]?.db)).toBe(true);
+            expect(ran()).toEqual(["main-tx2"]);
+        });
+
+        it("runs NOT_SUPPORTED on a detached client, and only detaches once when it is nested", async () => {
+            await insideRepositoryTransaction(() => service.notSupportedAround(inner => inner.notSupported()));
+
+            expect(detachCalls).toEqual([mainDb]);
+            expect(ran()).toEqual(["detached", "detached", "detached"]);
+        });
+
+        it("also detaches when repository.transaction() receives a db", async () => {
+            await service.users.transaction(async () => service.requiresNew(), { db: mainDb } as any);
+
+            expect(isDetached(execCalls[0]?.db)).toBe(true);
+        });
+
+        it.each([
+            ["REQUIRED", () => service.required()],
+            ["NESTED", () => service.nested()],
+        ] as const)("keeps opening %s from the db client, which the ORM resolves to it", async (_name, inner) => {
+            await insideRepositoryTransaction(inner);
+
+            expect(detachCalls).toEqual([]);
+            expect(execCalls[0]?.db).toBe(mainDb);
+        });
+
+        it("doesn't detach after it ends", async () => {
+            await insideRepositoryTransaction(async () => undefined);
+            await service.requiresNew();
+
+            expect(detachCalls).toEqual([]);
+        });
+    });
+
     describe("NESTED", () => {
         it("still opens the save point from the active transaction, without detaching anything", async () => {
             await service.outer(s => s.nested());
