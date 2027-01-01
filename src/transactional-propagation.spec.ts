@@ -789,7 +789,7 @@ describe("VSRepoTransactionManager.run propagation", () => {
     let db: FakeDb;
     const tx: FakeTx = { kind: "tx", id: "active" };
 
-    const inScope = <R>(fn: () => Promise<R>) => transactionStorage.run(new Map([[KEY, tx]]), fn);
+    const inScope = <R>(fn: () => Promise<R>) => transactionStorage.run(new Map([[(manager as any).scopeKey, tx]]), fn);
 
     beforeEach(() => {
         db = new FakeDb("plain");

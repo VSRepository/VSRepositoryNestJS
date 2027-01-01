@@ -1,7 +1,8 @@
+import { Inject, Optional } from "@nestjs/common";
 import { VSRepoOrmTypes } from "vsrepo";
-import { getTransactionManager } from "./transaction-manager.js";
+import { getTransactionManager, VSRepoTransactionManager } from "./transaction-manager.js";
 import { TransactionalOptions } from "./types.js";
-import { getDbClientToken } from "./utils.js";
+import { getDbClientToken, getTransactionManagerToken } from "./utils.js";
 
 /**
  * Runs the method inside a transaction of the context. Every `VSRepository` call made while it
@@ -51,7 +52,10 @@ export function Transactional<T extends VSRepoOrmTypes = VSRepoOrmTypes>(
 ): MethodDecorator {
     const { contextName, ...transactionOptions } = options;
 
-    return (_target, _propertyKey, descriptor?: PropertyDescriptor) => {
+    // the same for every method of the class that uses the context; a symbol, so it can't clash with a field of the class
+    const managerProperty = Symbol.for(`VSRepoTransactionManager(${contextName ?? ""})`);
+
+    return (target, _propertyKey, descriptor?: PropertyDescriptor) => {
         // there is no descriptor when it is applied to a class or to a property
         if (typeof descriptor?.value !== "function") {
             throw new Error("@Transactional can only be applied to methods.");
@@ -59,8 +63,16 @@ export function Transactional<T extends VSRepoOrmTypes = VSRepoOrmTypes>(
 
         const original = descriptor.value;
 
-        const wrapped = async function (this: unknown, ...args: unknown[]) {
-            const manager = getTransactionManager(getDbClientToken(contextName));
+        // Nest fills the property when it creates the object, with the manager that object should use. Optional, so the
+        // class still works without the module, until the method is called. In a static method there is no object
+        if (typeof target !== "function") {
+            Inject(getTransactionManagerToken(contextName))(target, managerProperty);
+            Optional()(target, managerProperty);
+        }
+
+        const wrapped = async function (this: any, ...args: unknown[]) {
+            const manager: VSRepoTransactionManager | undefined =
+                this?.[managerProperty] ?? getTransactionManager(getDbClientToken(contextName));
 
             if (!manager) {
                 throw new Error(

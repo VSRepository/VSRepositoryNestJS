@@ -570,6 +570,7 @@ async checkout(dto: CheckoutDto) {
 - **O método passa a ser assíncrono.** Um método síncrono decorado com `@Transactional` devolve uma promise.
 - **Não deixe trabalho rodando.** Promises sem `await` que continuam executando depois que o método retorna usariam uma transação que já terminou.
 - **Observables não são suportados.** Em um método que retorna um `Observable`, a transação termina assim que ele é retornado, e o Nest só o assina depois disso: o que ele grava fica fora da transação e **não sofre rollback** em caso de erro. Retorne uma promise, por exemplo com `await lastValueFrom(observable)` dentro do método.
+- **Objetos que o Nest não cria usam o último manager do contexto.** O Nest dá a cada provider e controller o próprio transaction manager. Em métodos estáticos e em objetos criados com `new` ou em um `useFactory`, o `@Transactional` usa o último que foi criado, que pode ser outro quando o contexto tem um db client por requisição ou há várias aplicações no processo.
 - **Só os repositories participam.** Um db client usado diretamente (ex.: `prisma.user.findMany()`) não participa. Leia a transação com `VSRepoTransactionManager.current()` se precisar dela.
 - **O adapter precisa implementar o `execInTransaction`.** Quando a classe do adapter não tem o hook estático, o `@Transactional` e o `manager.run()` lançam um erro explicando isso, sem executar o método, sempre que precisam abrir uma transação.
 - **O timeout é o do ORM.** Sem `timeoutMs`, vale o padrão do ORM (as transações interativas do Prisma têm padrão de 5 segundos).

@@ -16,9 +16,11 @@ All notable changes to this project will be documented in this file.
 - `forRoot()`/`forRootAsync()` reset the context when the module initializes, in `VSRepository` and in the adapter (with its optional static `resetContext()`), and always set the config of the adapter. What was set by hand before it, with the static `setGlobalConfig()` of the adapter, is replaced even without `adapterConfig`
 - When the context isn't initialized, a `@Transactional()` method now rejects its promise instead of throwing synchronously, so `.catch()` also gets the error
 - `VSRepoTransactionManager` implements `onApplicationShutdown` instead of `onModuleDestroy`
+- `@Transactional()` now injects the manager of its context in the class, as an optional property. With request-scoped options in `forRootAsync()`, the classes that use it become request-scoped, as the ones that inject the repositories of the context already are
 
 ### Fixed
 
+- `@Transactional()` no longer uses the database of another manager of the same context. Before, with one db client per request or with several applications in the same process, it used the last manager created and could **write to the wrong database**, and a repository could join a transaction of another application
 - A lazy subclass of `VSRepositoryBase()` that calls `resolveDynamicMethods()` in its constructor no longer has the methods resolved again on `onModuleInit`, nor logs the misleading `WARN`
 - `@Transactional()` no longer fails with "VSRepositoryModule is not initialized" in the requests that are still in progress during `app.close()`
 - `repository.transaction(fn, { db: null })` now joins the active transaction, as it does without `db`, instead of opening another one
@@ -43,9 +45,11 @@ All notable changes to this project will be documented in this file.
 - O `forRoot()`/`forRootAsync()` redefine o contexto quando o módulo inicializa, no `VSRepository` e no adapter (com o `resetContext()` estático opcional dele), e sempre define a config do adapter. O que foi definido à mão antes dele, com o `setGlobalConfig()` estático do adapter, é substituído mesmo sem `adapterConfig`
 - Quando o contexto não foi inicializado, um método `@Transactional()` agora rejeita a promise em vez de lançar o erro de forma síncrona, então o `.catch()` também o recebe
 - O `VSRepoTransactionManager` implementa `onApplicationShutdown` em vez de `onModuleDestroy`
+- O `@Transactional()` agora injeta o manager do contexto dele na classe, como uma propriedade opcional. Com opções por requisição no `forRootAsync()`, as classes que o usam passam a ter escopo de request, como as que injetam os repositories do contexto já têm
 
 ### Corrigido
 
+- O `@Transactional()` não usa mais o banco de outro manager do mesmo contexto. Antes, com um db client por requisição ou com várias aplicações no mesmo processo, ele usava o último manager criado e podia **gravar no banco errado**, e um repository podia entrar em uma transação de outra aplicação
 - Uma subclasse lazy de `VSRepositoryBase()` que chama `resolveDynamicMethods()` no construtor não tem mais os métodos resolvidos de novo no `onModuleInit`, nem loga o `WARN` enganoso
 - O `@Transactional()` não falha mais com "VSRepositoryModule is not initialized" nas requisições ainda em andamento durante o `app.close()`
 - O `repository.transaction(fn, { db: null })` agora entra na transação ativa, como já faz sem `db`, em vez de abrir outra

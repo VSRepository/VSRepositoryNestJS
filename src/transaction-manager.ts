@@ -5,17 +5,18 @@ import { VSRepoPropagation } from "./vsrepo-propagation.enum.js";
 import type { TransactionRunOptions } from "./types.js";
 
 /**
- * Transactions active in the current async execution flow, keyed by the context's db client token
- * (see `getDbClientToken`). One entry per context, so several contexts can be inside a
- * `@Transactional` scope at the same time without interfering with each other.
+ * Transactions active in the current async execution flow, keyed by a symbol of their manager. One entry per
+ * manager, and not per context name, so several contexts can be inside a `@Transactional` scope at the same time, and
+ * managers of contexts with the same name (e.g. of two applications, or one per request) never see the transactions of
+ * each other, which belong to another database.
  */
-export type TransactionScope = ReadonlyMap<string | symbol, unknown>;
+export type TransactionScope = ReadonlyMap<symbol, unknown>;
 
 export const transactionStorage = new AsyncLocalStorage<TransactionScope>();
 
 /**
- * Managers of every initialized context, so `@Transactional` (a decorator, with no access to DI)
- * can find the manager of its context. Filled by `VSRepositoryModule`.
+ * The last manager created for each context. `@Transactional` only uses it where Nest can't inject the manager: in
+ * static methods and in objects that weren't created by Nest. Filled by `VSRepositoryModule`.
  */
 const managers = new Map<string | symbol, VSRepoTransactionManager>();
 
@@ -79,8 +80,12 @@ export class VSRepoTransactionManager<T extends VSRepoOrmTypes = VSRepoOrmTypes>
             throw new Error(`Unknown transaction propagation '${String(defaultPropagation)}' in defaultPropagation.`);
         }
 
+        this.scopeKey = Symbol(`VSRepoTransaction(${String(key)})`);
         this.detachedKey = Symbol(`VSRepoDetachedDbClient(${String(key)})`);
     }
+
+    /** Key, in the scope, of the active transaction of this manager. */
+    private readonly scopeKey: symbol;
 
     /**
      * Key, in the scope, of the client a `NOT_SUPPORTED` method runs on (see `detachDbClient()`). It is kept apart
@@ -94,7 +99,7 @@ export class VSRepoTransactionManager<T extends VSRepoOrmTypes = VSRepoOrmTypes>
      * @template T Type of the transaction client.
      */
     current<T = any>(): T | undefined {
-        return transactionStorage.getStore()?.get(this.key) as T | undefined;
+        return transactionStorage.getStore()?.get(this.scopeKey) as T | undefined;
     }
 
     /**
@@ -222,7 +227,7 @@ export class VSRepoTransactionManager<T extends VSRepoOrmTypes = VSRepoOrmTypes>
      */
     private independentClient(): unknown {
         const scope = transactionStorage.getStore();
-        return scope?.has(this.key) || scope?.has(this.detachedKey) ? this.detach(this.dbClient) : this.dbClient;
+        return scope?.has(this.scopeKey) || scope?.has(this.detachedKey) ? this.detach(this.dbClient) : this.dbClient;
     }
 
     /**
@@ -250,7 +255,7 @@ export class VSRepoTransactionManager<T extends VSRepoOrmTypes = VSRepoOrmTypes>
             db,
             tx => {
                 const scope = new Map(outer);
-                scope.set(this.key, tx);
+                scope.set(this.scopeKey, tx);
 
                 return transactionStorage.run(scope, async () => fn());
             },
@@ -265,7 +270,7 @@ export class VSRepoTransactionManager<T extends VSRepoOrmTypes = VSRepoOrmTypes>
      */
     private suspend<R>(fn: () => R | Promise<R>): Promise<R> {
         const scope = new Map(transactionStorage.getStore());
-        scope.delete(this.key);
+        scope.delete(this.scopeKey);
 
         if (this.adapterClass.detachDbClient) {
             scope.set(this.detachedKey, this.adapterClass.detachDbClient(this.dbClient));
