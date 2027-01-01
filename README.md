@@ -394,6 +394,10 @@ Each context has its own [config](#global-config) and its own [registered entiti
 
 `forFeature` gives the `contextName` to the adapter, which tells the repository which context it belongs to. The adapter has to support contexts: check its documentation.
 
+> [!WARNING]
+>
+> With more than one MikroORM instance, also give each one its own name in `MikroORM.init({ contextName: "reporting" })`. Otherwise, a transaction of one can capture the writes of the other, in the wrong database.
+
 ## Global config
 
 `forRoot` applies its config through the static `VSRepository.setGlobalConfig()` and the adapter's `setGlobalConfig()`, when the module initializes and before any repository is created. It only applies to the context of that `forRoot`: contexts don't override each other, and a named context doesn't inherit anything from the default one.
@@ -518,6 +522,10 @@ export class OrderService {
 - `isolationLevel`, `timeoutMs` and `adapterOptions` are used only when a transaction is opened (`REQUIRED` without an active one, `REQUIRES_NEW` and `NESTED`). For `NESTED`, they reach the adapter's `execInTransaction()`, and whether a save point can honor them depends on the database.
 - **ORMs with an implicit transaction context.** In MikroORM, the `EntityManager` resolves to the transaction active in the async context, so while one is open even the db client of the context runs inside it. To open an independent transaction and to run outside of the active one, the manager uses the client returned by the adapter class's optional static `detachDbClient()`, which `@vsrepo/mikro-orm-adapter` implements. An adapter of such an ORM that doesn't implement it runs `REQUIRES_NEW` as a save point and `NOT_SUPPORTED` inside the active transaction. Adapters of ORMs whose root client is always outside of any transaction, like Prisma, don't need it.
 - **`REQUIRES_NEW` and `NOT_SUPPORTED` need a second connection.** On databases with a single connection (SQLite, PGlite), they wait for the active transaction to end, which never happens while it waits for them: use them with a database that has a connection pool.
+
+> [!WARNING]
+>
+> Don't run `NESTED` methods of the same transaction in parallel (e.g. with `Promise.all`): Prisma rejects them, and in MikroORM a rollback can undo or keep the wrong writes. Run them in sequence, or use `REQUIRED`.
 
 #### Changing the default
 

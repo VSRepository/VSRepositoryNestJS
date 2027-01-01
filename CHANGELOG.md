@@ -30,6 +30,7 @@ All notable changes to this project will be documented in this file.
 
 - Documented in the README (EN and pt-BR) how to use `lazyDynamicMethods` when Nest doesn't call `onModuleInit`, such as in request-scoped repositories
 - Documented that `@Transactional()` doesn't support methods that return an `Observable`, how to run outside of the active transaction in MikroORM with an explicit `db`, and that `emitDecoratorMetadata` is required to inject by type
+- Added warnings about running `NESTED` methods in parallel and about using more than one MikroORM instance
 - Fixed the example of the unnamed adapter with `provideRepository`, which was missing the `pkName`
 
 ## [Unreleased] (Português)
@@ -56,6 +57,7 @@ All notable changes to this project will be documented in this file.
 
 - Documentado no README (EN e pt-BR) como usar o `lazyDynamicMethods` quando o Nest não chama o `onModuleInit`, como em repositories com escopo de request
 - Documentado que o `@Transactional()` não suporta métodos que retornam um `Observable`, como executar fora da transação ativa no MikroORM com um `db` explícito, e que o `emitDecoratorMetadata` é necessário para injetar pelo tipo
+- Adicionados avisos sobre executar métodos `NESTED` em paralelo e sobre usar mais de uma instância do MikroORM
 - Corrigido o exemplo do adapter sem nome com `provideRepository`, em que faltava o `pkName`
 
 ## [0.2.1] - 2026-12-26

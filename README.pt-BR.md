@@ -394,6 +394,10 @@ Cada contexto tem a própria [config](#config-global) e as próprias [entidades 
 
 O `forFeature` passa o `contextName` ao adapter, que diz ao repository a qual contexto ele pertence. O adapter precisa ter suporte a contextos: confira a documentação dele.
 
+> [!WARNING]
+>
+> Com mais de uma instância do MikroORM, dê também a cada uma o próprio nome no `MikroORM.init({ contextName: "reporting" })`. Sem isso, uma transação de uma pode capturar as escritas da outra, no banco errado.
+
 ## Config global
 
 O `forRoot` aplica a config pelo `VSRepository.setGlobalConfig()` estático e pelo `setGlobalConfig()` do adapter, quando o módulo inicializa e antes de qualquer repository ser criado. Ela só vale para o contexto daquele `forRoot`: um contexto não sobrescreve o outro, e um contexto nomeado não herda nada do padrão.
@@ -518,6 +522,10 @@ export class OrderService {
 - `isolationLevel`, `timeoutMs` e `adapterOptions` só são usados quando uma transação é aberta (`REQUIRED` sem transação ativa, `REQUIRES_NEW` e `NESTED`). No `NESTED`, eles chegam ao `execInTransaction()` do adapter, e se um save point consegue respeitá-los depende do banco.
 - **ORMs com contexto de transação implícito.** No MikroORM, o `EntityManager` resolve para a transação ativa no contexto assíncrono, então, enquanto uma está aberta, até o db client do contexto roda dentro dela. Para abrir uma transação independente e para rodar fora da transação ativa, o manager usa o client devolvido pelo `detachDbClient()`, hook estático opcional da classe do adapter, que o `@vsrepo/mikro-orm-adapter` implementa. Um adapter de um ORM assim que não o implementa roda o `REQUIRES_NEW` como save point e o `NOT_SUPPORTED` dentro da transação ativa. Adapters de ORMs cujo client raiz está sempre fora de qualquer transação, como o Prisma, não precisam dele.
 - **`REQUIRES_NEW` e `NOT_SUPPORTED` precisam de uma segunda conexão.** Em bancos com uma conexão só (SQLite, PGlite), eles esperam a transação ativa terminar, o que nunca acontece enquanto ela espera por eles: use-os com um banco que tenha pool de conexões.
+
+> [!WARNING]
+>
+> Não execute métodos `NESTED` da mesma transação em paralelo (ex.: com `Promise.all`): o Prisma os rejeita, e no MikroORM um rollback pode desfazer ou manter as escritas erradas. Execute-os em sequência ou use `REQUIRED`.
 
 #### Mudando o padrão
 
