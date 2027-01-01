@@ -1,6 +1,7 @@
 import { DynamicModule, Module, Provider } from "@nestjs/common";
 import type { Primitive } from "vsrepo";
 import { EnableSoftDelete, VSRepoAdapter, VSRepoAdapterConstructor, VSRepository } from "vsrepo";
+import { CONTEXT_RESET, FEATURE_OPTIONS } from "./constants.js";
 import { createTransactionManager, VSRepoTransactionManager } from "./transaction-manager.js";
 import {
     AdapterEntity,
@@ -56,6 +57,7 @@ export class VSRepositoryModule {
     private static configureContext<T extends VSRepoAdapterConstructor>(
         options: VSRepositoryModuleOptions<T>,
         contextName: string | undefined,
+        resetAdapter: (adapter: VSRepoAdapterConstructor) => void,
     ): T {
         const {
             dbClient: _,
@@ -67,13 +69,39 @@ export class VSRepositoryModule {
             ...vsrepoConfig
         } = options;
 
+        resetAdapter(adapter);
+
         VSRepository.setGlobalConfig(vsrepoConfig, contextName);
 
-        if (adapterConfig !== undefined) {
-            adapter.setGlobalConfig?.(adapterConfig, contextName);
-        }
+        // always set: it is static, so the one of a previous application in the same process would be kept
+        adapter.setGlobalConfig?.(adapterConfig ?? {}, contextName);
 
         return adapter;
+    }
+
+    /**
+     * Discards what a previous application in the same process left in the (static) context. It is a provider of its
+     * own, and not part of `configureContext()`, to run once per application even when the options are request-scoped:
+     * resetting on each request would lose the entities registered by the others.
+     *
+     * The adapter class is only known with the options, so it provides a function that resets each class once.
+     */
+    private static contextResetProvider(contextName: string | undefined): Provider {
+        return {
+            provide: CONTEXT_RESET,
+            useFactory: () => {
+                VSRepository.resetContext(contextName);
+
+                const resetAdapters = new Set<VSRepoAdapterConstructor>();
+
+                return (adapter: VSRepoAdapterConstructor) => {
+                    if (resetAdapters.has(adapter)) return;
+
+                    resetAdapters.add(adapter);
+                    adapter.resetContext?.(contextName);
+                };
+            },
+        };
     }
 
     /**
@@ -107,15 +135,18 @@ export class VSRepositoryModule {
         return {
             module: VSRepositoryModule,
             providers: [
+                this.contextResetProvider(options.contextName),
                 {
                     provide: VSRepoModuleOptionsToken,
                     useValue: options,
                 },
                 {
                     provide: adapterClassToken,
-                    inject: [VSRepoModuleOptionsToken],
-                    useFactory: (config: VSRepositoryModuleOptions<T>) =>
-                        this.configureContext(config, options.contextName),
+                    inject: [VSRepoModuleOptionsToken, CONTEXT_RESET],
+                    useFactory: (
+                        config: VSRepositoryModuleOptions<T>,
+                        resetAdapter: (adapter: VSRepoAdapterConstructor) => void,
+                    ) => this.configureContext(config, options.contextName, resetAdapter),
                 },
                 {
                     provide: dbClientToken,
@@ -163,7 +194,7 @@ export class VSRepositoryModule {
         const VSRepoModuleOptionsToken = getVSRepoModuleOptionsToken(options.contextName);
         const dbClientToken = getDbClientToken(options.contextName);
         const transactionManagerToken = getTransactionManagerToken(options.contextName);
-        const providers = [];
+        const providers: Provider[] = [this.contextResetProvider(options.contextName)];
 
         if (options.useFactory) {
             providers.push({
@@ -196,9 +227,11 @@ export class VSRepositoryModule {
         providers.push(
             {
                 provide: adapterClassToken,
-                inject: [VSRepoModuleOptionsToken],
-                useFactory: (config: PartialVSRepositoryModuleOptions<T>) =>
-                    this.configureContext(config, options.contextName),
+                inject: [VSRepoModuleOptionsToken, CONTEXT_RESET],
+                useFactory: (
+                    config: PartialVSRepositoryModuleOptions<T>,
+                    resetAdapter: (adapter: VSRepoAdapterConstructor) => void,
+                ) => this.configureContext(config, options.contextName, resetAdapter),
             },
             {
                 provide: dbClientToken,
@@ -282,6 +315,10 @@ export class VSRepositoryModule {
         const transactionManagerToken = getTransactionManagerToken(options.contextName);
 
         exports.push(adapterToken);
+
+        // Nest's "deep-hash" algorithm identifies a module by its metadata, which doesn't show what the factories below
+        // close over: without the options in it, modules with different configs would be taken as the same one
+        providers.push({ provide: FEATURE_OPTIONS, useValue: options });
 
         providers.push({
             provide: adapterToken,

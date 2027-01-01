@@ -1,21 +1,22 @@
 import type { VSRepoAdapter, VSRepoAdapterConstructor, VSRepoOrmTypes } from "vsrepo";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { OnModuleDestroy } from "@nestjs/common";
+import { OnApplicationShutdown } from "@nestjs/common";
 import { VSRepoPropagation } from "./vsrepo-propagation.enum.js";
 import type { TransactionRunOptions } from "./types.js";
 
 /**
- * Transactions active in the current async execution flow, keyed by the context's db client token
- * (see `getDbClientToken`). One entry per context, so several contexts can be inside a
- * `@Transactional` scope at the same time without interfering with each other.
+ * Transactions active in the current async execution flow, keyed by a symbol of their manager. One entry per
+ * manager, and not per context name, so several contexts can be inside a `@Transactional` scope at the same time, and
+ * managers of contexts with the same name (e.g. of two applications, or one per request) never see the transactions of
+ * each other, which belong to another database.
  */
-export type TransactionScope = ReadonlyMap<string | symbol, unknown>;
+export type TransactionScope = ReadonlyMap<symbol, unknown>;
 
 export const transactionStorage = new AsyncLocalStorage<TransactionScope>();
 
 /**
- * Managers of every initialized context, so `@Transactional` (a decorator, with no access to DI)
- * can find the manager of its context. Filled by `VSRepositoryModule`.
+ * The last manager created for each context. `@Transactional` only uses it where Nest can't inject the manager: in
+ * static methods and in objects that weren't created by Nest. Filled by `VSRepositoryModule`.
  */
 const managers = new Map<string | symbol, VSRepoTransactionManager>();
 
@@ -61,7 +62,7 @@ export function getTransactionManager(key: string | symbol): VSRepoTransactionMa
  *
  * @publicApi
  */
-export class VSRepoTransactionManager<T extends VSRepoOrmTypes = VSRepoOrmTypes> implements OnModuleDestroy {
+export class VSRepoTransactionManager<T extends VSRepoOrmTypes = VSRepoOrmTypes> implements OnApplicationShutdown {
     /**
      * @param key Token of the context's db client (see `getDbClientToken`), which identifies the context.
      * @param adapterClass Adapter class of the context. `run()` opens the transactions with its static
@@ -79,8 +80,15 @@ export class VSRepoTransactionManager<T extends VSRepoOrmTypes = VSRepoOrmTypes>
             throw new Error(`Unknown transaction propagation '${String(defaultPropagation)}' in defaultPropagation.`);
         }
 
+        this.scopeKey = Symbol(`VSRepoTransaction(${String(key)})`);
         this.detachedKey = Symbol(`VSRepoDetachedDbClient(${String(key)})`);
     }
+
+    /** Key, in the scope, that tells it is inside `repository.transaction()` (see `insideRepositoryTransaction()`). */
+    private readonly repositoryTransactionKey = Symbol("VSRepoRepositoryTransaction");
+
+    /** Key, in the scope, of the active transaction of this manager. */
+    private readonly scopeKey: symbol;
 
     /**
      * Key, in the scope, of the client a `NOT_SUPPORTED` method runs on (see `detachDbClient()`). It is kept apart
@@ -94,7 +102,7 @@ export class VSRepoTransactionManager<T extends VSRepoOrmTypes = VSRepoOrmTypes>
      * @template T Type of the transaction client.
      */
     current<T = any>(): T | undefined {
-        return transactionStorage.getStore()?.get(this.key) as T | undefined;
+        return transactionStorage.getStore()?.get(this.scopeKey) as T | undefined;
     }
 
     /**
@@ -117,13 +125,16 @@ export class VSRepoTransactionManager<T extends VSRepoOrmTypes = VSRepoOrmTypes>
 
         adapter.getDbClient = () => this.current() ?? this.detached() ?? rawGetDbClient();
         adapter.runInTransaction = ((fn, options) => {
-            if (options?.db !== undefined) return rawRunInTransaction(fn, options);
+            if (options?.db != null) return rawRunInTransaction(this.insideRepositoryTransaction(fn), options);
 
             const tx = this.current();
             if (tx !== undefined) return fn(tx);
 
             const detached = this.detached();
-            return rawRunInTransaction(fn, detached === undefined ? options : { ...options, db: detached });
+            return rawRunInTransaction(
+                this.insideRepositoryTransaction(fn),
+                detached === undefined ? options : { ...options, db: detached },
+            );
         }) as VSRepoAdapter["runInTransaction"];
     }
 
@@ -173,7 +184,11 @@ export class VSRepoTransactionManager<T extends VSRepoOrmTypes = VSRepoOrmTypes>
             case VSRepoPropagation.REQUIRED:
                 return active !== undefined ? fn() : this.open(this.independentClient(), fn, transactionOptions);
             case VSRepoPropagation.REQUIRES_NEW:
-                return this.open(this.independentClient(), fn, transactionOptions);
+                return this.open(
+                    this.isInsideRepositoryTransaction() ? this.detach(this.dbClient) : this.independentClient(),
+                    fn,
+                    transactionOptions,
+                );
             case VSRepoPropagation.NESTED:
                 return this.open(active ?? this.independentClient(), fn, transactionOptions);
             case VSRepoPropagation.SUPPORTS:
@@ -193,10 +208,28 @@ export class VSRepoTransactionManager<T extends VSRepoOrmTypes = VSRepoOrmTypes>
                 }
                 return fn();
             case VSRepoPropagation.NOT_SUPPORTED:
-                return active === undefined ? fn() : this.suspend(fn);
+                return active !== undefined || (this.isInsideRepositoryTransaction() && this.detached() === undefined)
+                    ? this.suspend(fn)
+                    : fn();
             default:
                 throw new Error(`Unknown transaction propagation '${String(propagation)}'.`);
         }
+    }
+
+    /**
+     * Marks the scope while `fn` runs in a transaction opened by `repository.transaction()`. It isn't the active
+     * transaction of the manager (its `tx` is passed by hand), but an ORM with an implicit transaction context still
+     * resolves the context's db client to it, so `REQUIRES_NEW` and `NOT_SUPPORTED` have to detach from it. The other
+     * propagations don't: `REQUIRED` and `NESTED` keep taking part in it through the ORM.
+     */
+    private insideRepositoryTransaction<R>(fn: (tx: any) => Promise<R>): (tx: any) => Promise<R> {
+        const scope = new Map(transactionStorage.getStore()).set(this.repositoryTransactionKey, true);
+
+        return tx => transactionStorage.run(scope, () => fn(tx));
+    }
+
+    private isInsideRepositoryTransaction(): boolean {
+        return transactionStorage.getStore()?.has(this.repositoryTransactionKey) ?? false;
     }
 
     /**
@@ -222,7 +255,7 @@ export class VSRepoTransactionManager<T extends VSRepoOrmTypes = VSRepoOrmTypes>
      */
     private independentClient(): unknown {
         const scope = transactionStorage.getStore();
-        return scope?.has(this.key) || scope?.has(this.detachedKey) ? this.detach(this.dbClient) : this.dbClient;
+        return scope?.has(this.scopeKey) || scope?.has(this.detachedKey) ? this.detach(this.dbClient) : this.dbClient;
     }
 
     /**
@@ -250,7 +283,7 @@ export class VSRepoTransactionManager<T extends VSRepoOrmTypes = VSRepoOrmTypes>
             db,
             tx => {
                 const scope = new Map(outer);
-                scope.set(this.key, tx);
+                scope.set(this.scopeKey, tx);
 
                 return transactionStorage.run(scope, async () => fn());
             },
@@ -265,7 +298,7 @@ export class VSRepoTransactionManager<T extends VSRepoOrmTypes = VSRepoOrmTypes>
      */
     private suspend<R>(fn: () => R | Promise<R>): Promise<R> {
         const scope = new Map(transactionStorage.getStore());
-        scope.delete(this.key);
+        scope.delete(this.scopeKey);
 
         if (this.adapterClass.detachDbClient) {
             scope.set(this.detachedKey, this.adapterClass.detachDbClient(this.dbClient));
@@ -275,9 +308,10 @@ export class VSRepoTransactionManager<T extends VSRepoOrmTypes = VSRepoOrmTypes>
     }
 
     /**
-     * Removes the manager from the registry `@Transactional()` uses when the module is destroyed.
+     * Removes the manager from the registry `@Transactional()` uses when the application shuts down. It isn't
+     * done in `onModuleDestroy`, which runs before Nest finishes the requests that are still in progress.
      */
-    onModuleDestroy(): void {
+    onApplicationShutdown(): void {
         unregisterTransactionManager(this);
     }
 }

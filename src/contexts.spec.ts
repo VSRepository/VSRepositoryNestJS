@@ -1,6 +1,6 @@
 import "reflect-metadata";
-import { DynamicModule, Injectable, Module, Type } from "@nestjs/common";
-import { NestFactory } from "@nestjs/core";
+import { DynamicModule, Injectable, Module, Scope, Type } from "@nestjs/common";
+import { NestFactory, REQUEST } from "@nestjs/core";
 import { Prisma7Adapter } from "@vsrepo/prisma7-adapter";
 import { EnableSoftDelete, VSLogLevel, VSRepoAdapter, VSRepoErrorType, VSRepository } from "vsrepo";
 import { getVSRepositoryToken } from "./utils.js";
@@ -80,14 +80,129 @@ describe("contexts and soft delete in loaded relations", () => {
         return app;
     }
 
-    // the registered entities and the global configs are static, and there is no API to clear them
-    beforeEach(() => {
-        (VSRepository as any).contexts.clear();
-        (Prisma7Adapter as any).globalConfigs.clear();
-    });
-
     afterEach(async () => {
         await Promise.all(apps.splice(0).map(app => app.close()));
+    });
+
+    describe("more than one application in the same process", () => {
+        const root = (options: object = {}) =>
+            VSRepositoryModule.forRoot({ adapter: Prisma7Adapter, dbClient: createPrisma(), ...options });
+
+        it("doesn't inherit the adapterConfig of the previous one", async () => {
+            const level = (app: (typeof apps)[number]) =>
+                levelOf(app.get<VSRepository<User, number>>(getVSRepositoryToken("User")).getAdapter());
+            const feature = userFeature({ provideRepository: true });
+
+            const first = await createApp([root({ adapterConfig: { logLevel: VSLogLevel.NONE } }), feature]);
+            const second = await createApp([root(), feature]);
+
+            expect(level(first)).toBe(VSLogLevel.NONE);
+            expect(level(second)).not.toBe(VSLogLevel.NONE);
+        });
+
+        it("lets another repository class represent the same entity, even if the previous one wasn't closed", async () => {
+            const options = { entityName: "User", logLevel: VSLogLevel.NONE };
+
+            @Injectable()
+            class UserRepository extends VSRepositoryBase<User, number>(options) {}
+
+            @Injectable()
+            class FakeUserRepository extends VSRepositoryBase<User, number>(options) {}
+
+            await createApp([root(), userFeature()], [UserRepository]);
+
+            await expect(createApp([root(), userFeature()], [FakeUserRepository])).resolves.toBeDefined();
+        });
+
+        it("resets the context once per application when the options are request-scoped", async () => {
+            const reset = vi.spyOn(VSRepository, "resetContext");
+            const resetAdapter = vi.fn();
+            const AdapterWithReset = Object.assign(class extends Prisma7Adapter<User> {}, {
+                resetContext: resetAdapter,
+            });
+
+            @Injectable({ scope: Scope.REQUEST })
+            class UserRepository extends VSRepositoryBase<User, number>({ entityName: "User" }) {}
+
+            const app = await createApp(
+                [
+                    VSRepositoryModule.forRootAsync({
+                        inject: [REQUEST],
+                        useFactory: () => ({ adapter: AdapterWithReset, dbClient: createPrisma() }),
+                    }),
+                    userFeature(),
+                ],
+                [UserRepository],
+            );
+            const [first, second] = [await app.resolve(UserRepository), await app.resolve(UserRepository)];
+            const resets = reset.mock.calls.length;
+            reset.mockRestore();
+
+            expect(first.getDbClient()).not.toBe(second.getDbClient());
+            expect(resets).toBe(1);
+            expect(resetAdapter).toHaveBeenCalledTimes(1);
+        });
+
+        it("calls the optional resetContext() of the adapter in each application, before its setGlobalConfig()", async () => {
+            const order: unknown[] = [];
+            const AdapterWithReset = Object.assign(class extends Prisma7Adapter<User> {}, {
+                resetContext: (contextName?: string) => order.push(["reset", contextName]),
+                setGlobalConfig: (_config: object, contextName?: string) => order.push(["config", contextName]),
+            });
+            const create = () => createApp([root({ adapter: AdapterWithReset, contextName: "other" })]);
+
+            await create();
+            await create();
+
+            const once = [
+                ["reset", "other"],
+                ["config", "other"],
+            ];
+            expect(order).toEqual([...once, ...once]);
+        });
+    });
+
+    it("keeps forFeature modules with different configs apart with the deep-hash algorithm", async () => {
+        @Injectable()
+        class UserRepository extends VSRepositoryBase<User, number>() {}
+
+        @Injectable()
+        class PostRepository extends VSRepositoryBase<Post, number>() {}
+
+        @Module({
+            imports: [
+                VSRepositoryModule.forFeature<Prisma7Adapter<User>>({ config: { modelName: "user", pkName: "id" } }),
+            ],
+            providers: [UserRepository],
+        })
+        class UserModule {}
+
+        @Module({
+            imports: [
+                VSRepositoryModule.forFeature<Prisma7Adapter<Post>>({ config: { modelName: "post", pkName: "id" } }),
+            ],
+            providers: [PostRepository],
+        })
+        class PostModule {}
+
+        @Module({
+            imports: [
+                VSRepositoryModule.forRoot({ adapter: Prisma7Adapter, dbClient: createPrisma() }),
+                UserModule,
+                PostModule,
+            ],
+        })
+        class AppModule {}
+
+        const app = await NestFactory.createApplicationContext(AppModule, {
+            logger: false,
+            abortOnError: false,
+            moduleIdGeneratorAlgorithm: "deep-hash",
+        });
+        apps.push(app);
+
+        expect(app.get(UserRepository).getAdapter().getEntityReference?.()).toBe("User");
+        expect(app.get(PostRepository).getAdapter().getEntityReference?.()).toBe("Post");
     });
 
     describe("contexts", () => {
@@ -157,6 +272,18 @@ describe("contexts and soft delete in loaded relations", () => {
 
             expect(levelOf(app.get(BaseRepository))).toBe(VSLogLevel.ERROR);
             expect(levelOf(app.get(PlainRepository))).toBe(VSLogLevel.ERROR);
+        });
+
+        it("fails when a repository of a context receives the unnamed adapter of another one", async () => {
+            @Injectable()
+            class OtherRepository extends VSRepositoryBase<User, number>({ contextName: "other" }) {}
+
+            const unnamed = (contextName?: string) => userFeature({ entityName: undefined, contextName });
+
+            await expect(createApp([...roots(false), unnamed()], [OtherRepository])).rejects.toThrow(
+                "OtherRepository: expected an adapter of the context 'other', but received one of the default context",
+            );
+            await expect(createApp([...roots(false), unnamed("other")], [OtherRepository])).resolves.toBeDefined();
         });
 
         it("lets two contexts have a model with the same name", async () => {

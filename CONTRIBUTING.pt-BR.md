@@ -61,7 +61,7 @@ Por favor, não abra uma issue pública para uma vulnerabilidade. Reporte em pri
 
 | Ferramenta | Versão |
 | ---------- | ------ |
-| Node.js    | 22+    |
+| Node.js    | 22.12+ |
 | Bun        | latest |
 | TypeScript | 7.x    |
 

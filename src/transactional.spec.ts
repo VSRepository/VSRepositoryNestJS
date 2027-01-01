@@ -1,11 +1,11 @@
 import "reflect-metadata";
-import { Inject, Injectable, Module } from "@nestjs/common";
-import { NestFactory } from "@nestjs/core";
+import { Inject, Injectable, Module, Type } from "@nestjs/common";
+import { ContextIdFactory, NestFactory, REQUEST } from "@nestjs/core";
 import { VSLogLevel, VSRepository, type VSRepoAdapterConstructor } from "vsrepo";
-import type { VSRepoTransactionManager } from "./transaction-manager.js";
+import { getTransactionManager, type VSRepoTransactionManager } from "./transaction-manager.js";
 import { Transactional } from "./transactional.decorator.js";
 import { VSRepoPropagation } from "./vsrepo-propagation.enum.js";
-import { getTransactionManagerToken, InjectAdapter } from "./utils.js";
+import { getDbClientToken, getTransactionManagerToken, InjectAdapter } from "./utils.js";
 import { VSRepositoryModule } from "./vsrepository.module.js";
 
 type User = { id: string; name: string };
@@ -172,11 +172,6 @@ class Service {
         return label;
     }
 
-    @Transactional()
-    syncMethod() {
-        return 42;
-    }
-
     @Transactional({ contextName: "missing" })
     async missingContext() {
         return 1;
@@ -306,13 +301,20 @@ describe("@Transactional", () => {
         expect(mainDb.events.filter(e => e.startsWith("commit"))).toHaveLength(2);
     });
 
-    it("turns a sync method into an async one that still returns its value", async () => {
-        await expect(service.syncMethod()).resolves.toBe(42);
-        expect(mainDb.events).toEqual(["begin main-tx1", "commit main-tx1"]);
+    it("fails with a clear error when the context isn't initialized, as a rejection", async () => {
+        const promise = service.missingContext();
+
+        await expect(promise).rejects.toThrow("not initialized for the context 'missing'");
     });
 
-    it("fails with a clear error when the context isn't initialized", () => {
-        expect(() => service.missingContext()).toThrow("not initialized for the context 'missing'");
+    it("joins the active transaction when repository.transaction() receives a null db", async () => {
+        const manager = app.get<VSRepoTransactionManager>(getTransactionManagerToken());
+
+        await manager.run(() =>
+            service.users.transaction(async tx => expect(tx).toBe(manager.current()), { db: null } as any),
+        );
+
+        expect(mainDb.events).toEqual(["begin main-tx1", "commit main-tx1"]);
     });
 
     it("exposes the active transaction through the manager", async () => {
@@ -323,6 +325,170 @@ describe("@Transactional", () => {
             expect(manager.current()).toEqual({ kind: "tx", id: "main-tx1" });
         });
         expect(manager.current()).toBeUndefined();
+    });
+});
+
+describe("@Transactional with more than one manager of the same context", () => {
+    const apps: Awaited<ReturnType<typeof NestFactory.createApplicationContext>>[] = [];
+
+    @Injectable()
+    class UserService {
+        constructor(@Inject(UserRepository) readonly users: UserRepository) {}
+
+        @Transactional()
+        async work(during?: () => Promise<unknown>) {
+            await during?.();
+            await this.users.get("1");
+        }
+    }
+
+    async function createApp(root: ReturnType<typeof VSRepositoryModule.forRoot>, providers: Type[] = []) {
+        @Module({
+            imports: [root, VSRepositoryModule.forFeature({ entityName: "user", config: {} })],
+            providers: [UserRepository, UserService, ...providers],
+        })
+        class AppModule {}
+
+        const app = await NestFactory.createApplicationContext(AppModule, { logger: false, abortOnError: false });
+        apps.push(app);
+
+        return app;
+    }
+
+    const createAppWith = (db: FakeDb, providers?: Type[]) =>
+        createApp(VSRepositoryModule.forRoot({ adapter: FakeAdapterClass, dbClient: db }), providers);
+
+    const committed = (db: FakeDb) => [`begin ${db.name}-tx1`, `commit ${db.name}-tx1`];
+
+    beforeEach(() => {
+        calls.length = 0;
+    });
+
+    afterEach(async () => {
+        await Promise.all(apps.splice(0).map(app => app.close()));
+    });
+
+    it("uses the db of each request when the options are request-scoped", async () => {
+        const dbs = { a: new FakeDb("a"), b: new FakeDb("b") };
+        const app = await createApp(
+            VSRepositoryModule.forRootAsync({
+                inject: [REQUEST],
+                useFactory: (request: { tenant: "a" | "b" }) => ({
+                    adapter: FakeAdapterClass,
+                    dbClient: dbs[request.tenant],
+                }),
+            }),
+        );
+        const serviceOf = (tenant: string) => {
+            const contextId = ContextIdFactory.create();
+            app.registerRequestByContextId({ tenant }, contextId);
+            return app.resolve(UserService, contextId);
+        };
+
+        const a = await serviceOf("a");
+        const b = await serviceOf("b"); // the last manager created is the one of "b"
+        await a.work();
+
+        expect(dbs.a.events).toEqual(committed(dbs.a));
+        expect(dbs.b.events).toEqual([]);
+        expect(calls[0]?.options.db.id).toBe("a-tx1");
+
+        await Promise.all([a.work(), b.work()]);
+        expect(new Set(calls.slice(1).map(c => c.options.db.id))).toEqual(new Set(["a-tx2", "b-tx1"]));
+    });
+
+    it("uses the db of its own application, even after another one is closed", async () => {
+        const [first, second] = [new FakeDb("first"), new FakeDb("second")];
+        const service = (await createAppWith(first)).get(UserService);
+        const other = await createAppWith(second);
+
+        await service.work();
+        expect(first.events).toEqual(committed(first));
+
+        await other.close();
+        await expect(service.work()).resolves.toBeUndefined();
+        expect(second.events).toEqual([]);
+    });
+
+    it("doesn't make the repositories of another application join the transaction", async () => {
+        const [first, second] = [new FakeDb("first"), new FakeDb("second")];
+        const service = (await createAppWith(first)).get(UserService);
+        const other = (await createAppWith(second)).get(UserService);
+
+        await service.work(async () => {
+            await other.users.get("2");
+            await other.work();
+        });
+
+        expect(calls.map(c => c.options.db.id ?? c.options.db.name)).toEqual(["second", "second-tx1", "first-tx1"]);
+        expect(first.events).toEqual(committed(first));
+        expect(second.events).toEqual(committed(second));
+    });
+
+    it("injects the manager in a subclass, with its own @Transactional methods or not", async () => {
+        @Injectable()
+        class PlainChild extends UserService {}
+
+        @Injectable()
+        class DecoratedChild extends UserService {
+            @Transactional({ propagation: VSRepoPropagation.REQUIRED })
+            async own() {
+                await this.users.get("1");
+            }
+        }
+        // the constructor is inherited, and so are its injected parameters
+        const first = new FakeDb("first");
+        const app = await createAppWith(first, [PlainChild, DecoratedChild]);
+        await createAppWith(new FakeDb("second"));
+
+        await app.get(PlainChild).work();
+        await app.get(DecoratedChild).own();
+
+        expect(first.events.filter(e => e.startsWith("commit"))).toHaveLength(2);
+        expect(calls.every(c => c.options.db.id.startsWith("first"))).toBe(true);
+    });
+
+    it("falls back to the last manager of the context in an object that Nest didn't create", async () => {
+        const db = new FakeDb("main");
+        const app = await createAppWith(db);
+
+        await new UserService(app.get(UserRepository)).work();
+
+        expect(db.events).toEqual(committed(db));
+        expect(calls[0]?.options.db.id).toBe("main-tx1");
+    });
+});
+
+describe("@Transactional during the shutdown of the application", () => {
+    it("works until the requests in progress are finished, and then releases the manager", async () => {
+        const db = new FakeDb("closing");
+        const results: unknown[] = [];
+
+        // Nest calls beforeApplicationShutdown after every onModuleDestroy and before it closes the HTTP server
+        @Injectable()
+        class InProgressRequest {
+            @Transactional()
+            async handle() {
+                return "done";
+            }
+
+            async beforeApplicationShutdown() {
+                results.push(await this.handle());
+            }
+        }
+
+        @Module({
+            imports: [VSRepositoryModule.forRoot({ adapter: FakeAdapterClass, dbClient: db })],
+            providers: [InProgressRequest],
+        })
+        class AppModule {}
+
+        const app = await NestFactory.createApplicationContext(AppModule, { logger: false });
+        await app.close();
+
+        expect(results).toEqual(["done"]);
+        expect(db.events).toEqual(["begin closing-tx1", "commit closing-tx1"]);
+        expect(getTransactionManager(getDbClientToken())).toBeUndefined();
     });
 });
 
@@ -345,5 +511,33 @@ describe("@Transactional decorator", () => {
         expect(() => Transactional()({}, "x", { value: 1 } as TypedPropertyDescriptor<unknown>)).toThrow(
             "only be applied to methods",
         );
+    });
+
+    it.each([
+        ["a sync method", { list() {} }],
+        ["a generator", { *list() {} }],
+        ["an async generator", { async *list() {} }],
+        [
+            "an async method already replaced by a sync function",
+            {
+                list: (
+                    (fn: () => unknown) => () =>
+                        fn()
+                )(async () => 1),
+            },
+        ],
+    ])("rejects being applied to %s", (_name, target) => {
+        const descriptor = Object.getOwnPropertyDescriptor(target, "list") as TypedPropertyDescriptor<unknown>;
+
+        expect(() => Transactional()(target, "list", descriptor)).toThrow(
+            "can only be applied to async methods, and 'list' isn't one",
+        );
+    });
+
+    it("rejects being applied to a class or to a property, which have no descriptor", () => {
+        const decorate = Transactional() as (...args: unknown[]) => void;
+
+        expect(() => decorate(class {})).toThrow("only be applied to methods");
+        expect(() => decorate({}, "arrow", undefined)).toThrow("only be applied to methods");
     });
 });

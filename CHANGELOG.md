@@ -6,6 +6,68 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [0.2.2] - 2027-01-01
+
+### Changed
+
+- `vsrepo` peer dependency updated to `^3.0.0-dev.17`
+- **Breaking:** `@Transactional()` now only accepts `async` methods, and throws when the class is loaded otherwise. Before, generators and methods that return an `Observable` ran outside of the transaction, **without a rollback**. Add `async` to the methods that return a promise, and put `@Transactional()` below the decorators that replace the method with a regular function
+- A repository that extends `VSRepositoryBase()` with a constructor whose first parameter is another dependency now fails on creation with a clear error. Before, that parameter received the adapter, and the error only appeared when it was used. Move the adapter to the first position or use `@Inject()` in the parameter
+- A repository of `VSRepositoryBase({ contextName })` now fails on creation when the adapter it receives is of another context. Before, with the unnamed adapter, it silently used the database of the other context
+- `forRoot()`/`forRootAsync()` reset the context when the module initializes, in `VSRepository` and in the adapter (with its optional static `resetContext()`), and always set the config of the adapter. What was set by hand before it, with the static `setGlobalConfig()` of the adapter, is replaced even without `adapterConfig`
+- When the context isn't initialized, a `@Transactional()` method now rejects its promise instead of throwing synchronously, so `.catch()` also gets the error
+- `VSRepoTransactionManager` implements `onApplicationShutdown` instead of `onModuleDestroy`
+- `@Transactional()` now injects the manager of its context in the class, as an optional property. With request-scoped options in `forRootAsync()`, the classes that use it become request-scoped, as the ones that inject the repositories of the context already are
+
+### Fixed
+
+- `REQUIRES_NEW` and `NOT_SUPPORTED` are now independent inside `repository.transaction()` with an adapter that implements `detachDbClient()`, such as the MikroORM one. Before, they took part in its transaction, and **what they wrote was lost** if it was rolled back
+- `@Transactional()` no longer uses the database of another manager of the same context. Before, with one db client per request or with several applications in the same process, it used the last manager created and could **write to the wrong database**, and a repository could join a transaction of another application
+- A lazy subclass of `VSRepositoryBase()` that calls `resolveDynamicMethods()` in its constructor no longer has the methods resolved again on `onModuleInit`, nor logs the misleading `WARN`
+- `@Transactional()` no longer fails with "VSRepositoryModule is not initialized" in the requests that are still in progress during `app.close()`
+- `repository.transaction(fn, { db: null })` now joins the active transaction, as it does without `db`, instead of opening another one
+- `@Transactional()` applied to a class or to a property now throws the error that explains it can only be applied to methods, instead of a `TypeError`
+- A second application in the same process, such as in tests, no longer inherits the `adapterConfig` and the registered entities of the previous one, nor fails with "already registered"
+- With `moduleIdGeneratorAlgorithm: "deep-hash"`, `forFeature()` modules with the same name (or without one) and different configs are no longer taken as the same module
+
+### Documentation
+
+- Documented in the README (EN and pt-BR) how to use `lazyDynamicMethods` when Nest doesn't call `onModuleInit`, such as in request-scoped repositories
+- Documented how to run outside of the active transaction in MikroORM with an explicit `db`, and that `emitDecoratorMetadata` is required to inject by type
+- Added warnings about running `NESTED` methods in parallel and about using more than one MikroORM instance
+- Fixed the example of the unnamed adapter with `provideRepository`, which was missing the `pkName`
+
+## [0.2.2] - 2027-01-01 (Português)
+
+### Alterado
+
+- A peer dependency `vsrepo` foi atualizada para a `^3.0.0-dev.17`
+- **Breaking:** O `@Transactional()` agora só aceita métodos `async` e, caso contrário, lança um erro quando a classe é carregada. Antes, generators e métodos que retornam um `Observable` executavam fora da transação, **sem rollback**. Adicione `async` aos métodos que retornam uma promise e coloque o `@Transactional()` abaixo dos decorators que trocam o método por uma função comum
+- Um repository que estende o `VSRepositoryBase()` com um construtor cujo primeiro parâmetro é outra dependência agora falha ao ser criado, com um erro claro. Antes, esse parâmetro recebia o adapter, e o erro só aparecia quando ele era usado. Mova o adapter para a primeira posição ou use `@Inject()` no parâmetro
+- Um repository do `VSRepositoryBase({ contextName })` agora falha ao ser criado quando o adapter que ele recebe é de outro contexto. Antes, com o adapter sem nome, ele usava em silêncio o banco do outro contexto
+- O `forRoot()`/`forRootAsync()` redefine o contexto quando o módulo inicializa, no `VSRepository` e no adapter (com o `resetContext()` estático opcional dele), e sempre define a config do adapter. O que foi definido à mão antes dele, com o `setGlobalConfig()` estático do adapter, é substituído mesmo sem `adapterConfig`
+- Quando o contexto não foi inicializado, um método `@Transactional()` agora rejeita a promise em vez de lançar o erro de forma síncrona, então o `.catch()` também o recebe
+- O `VSRepoTransactionManager` implementa `onApplicationShutdown` em vez de `onModuleDestroy`
+- O `@Transactional()` agora injeta o manager do contexto dele na classe, como uma propriedade opcional. Com opções por requisição no `forRootAsync()`, as classes que o usam passam a ter escopo de request, como as que injetam os repositories do contexto já têm
+
+### Corrigido
+
+- O `REQUIRES_NEW` e o `NOT_SUPPORTED` agora são independentes dentro do `repository.transaction()` com um adapter que implementa o `detachDbClient()`, como o do MikroORM. Antes, eles participavam da transação dele, e **o que gravavam era perdido** se ela sofresse rollback
+- O `@Transactional()` não usa mais o banco de outro manager do mesmo contexto. Antes, com um db client por requisição ou com várias aplicações no mesmo processo, ele usava o último manager criado e podia **gravar no banco errado**, e um repository podia entrar em uma transação de outra aplicação
+- Uma subclasse lazy de `VSRepositoryBase()` que chama `resolveDynamicMethods()` no construtor não tem mais os métodos resolvidos de novo no `onModuleInit`, nem loga o `WARN` enganoso
+- O `@Transactional()` não falha mais com "VSRepositoryModule is not initialized" nas requisições ainda em andamento durante o `app.close()`
+- O `repository.transaction(fn, { db: null })` agora entra na transação ativa, como já faz sem `db`, em vez de abrir outra
+- O `@Transactional()` aplicado em uma classe ou propriedade agora lança o erro que explica que ele só pode ser aplicado em métodos, em vez de um `TypeError`
+- Uma segunda aplicação no mesmo processo, como em testes, não herda mais o `adapterConfig` e as entidades registradas da anterior, nem falha com "already registered"
+- Com `moduleIdGeneratorAlgorithm: "deep-hash"`, módulos do `forFeature()` com o mesmo nome (ou sem nome) e configs diferentes não são mais tratados como o mesmo módulo
+
+### Documentação
+
+- Documentado no README (EN e pt-BR) como usar o `lazyDynamicMethods` quando o Nest não chama o `onModuleInit`, como em repositories com escopo de request
+- Documentado como executar fora da transação ativa no MikroORM com um `db` explícito, e que o `emitDecoratorMetadata` é necessário para injetar pelo tipo
+- Adicionados avisos sobre executar métodos `NESTED` em paralelo e sobre usar mais de uma instância do MikroORM
+- Corrigido o exemplo do adapter sem nome com `provideRepository`, em que faltava o `pkName`
+
 ## [0.2.1] - 2026-12-26
 
 ### Changed

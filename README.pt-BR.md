@@ -253,8 +253,8 @@ As opções são as do [`VSRepoConfig`](https://github.com/VSRepository/VSReposi
 - O `entityName` escolhe o adapter: omita para injetar o sem nome.
 - A config vem do módulo, e as opções que você passa têm prioridade sobre ela.
 - O adapter é sempre o injetado.
-- Com `lazyDynamicMethods`, os dynamic e query methods são resolvidos no `onModuleInit`. Uma subclasse que sobrescreve o `onModuleInit` precisa chamar `super.onModuleInit()` ou `this.resolveDynamicMethods()`.
-- Uma subclasse pode declarar o próprio construtor para injetar mais dependências. Ela recebe o adapter e o repassa ao `super`:
+- Com `lazyDynamicMethods`, os dynamic e query methods são resolvidos no `onModuleInit`. Uma subclasse que sobrescreve o `onModuleInit` precisa chamar `super.onModuleInit()` ou `this.resolveDynamicMethods({ skipIfResolved: true })`.
+- Uma subclasse pode declarar o próprio construtor para injetar mais dependências. O adapter precisa ser o primeiro parâmetro, e é repassado ao `super`:
 
 ```typescript
 @Injectable()
@@ -264,6 +264,26 @@ class UserRepository extends VSRepositoryBase<User, string>() {
         private readonly clock: Clock,
     ) {
         super(adapter);
+    }
+}
+```
+
+#### Quando o `onModuleInit` não roda
+
+O Nest não chama o `onModuleInit` em repositories com escopo de request, em módulos carregados com lazy loading, nem em repositories transient obtidos com `resolve()`. No Nest 11, um provider também pode usar o repository antes de o hook dele rodar. Com `lazyDynamicMethods`, os dynamic e query methods não existem nesses casos, e chamar um deles falha com "is not a function". Escolha uma das opções:
+
+- Passe `lazyDynamicMethods: false` ao repository. Os campos precisam do `declare`.
+- Resolva-os no construtor do próprio repository; nesse caso, o `declare` é opcional:
+
+```typescript
+@Injectable({ scope: Scope.REQUEST })
+class UserRepository extends VSRepositoryBase<User, string>({ lazyDynamicMethods: true }) {
+    @DynamicMethod()
+    findByName!: (name: string) => Promise<User[]>;
+
+    constructor(adapter: VSRepoAdapter<User>) {
+        super(adapter);
+        this.resolveDynamicMethods();
     }
 }
 ```
@@ -312,7 +332,10 @@ export class UserService {
 - O repository do adapter sem nome é injetado com `@InjectVSRepository()`, ou só pelo tipo, já que o token dele é a classe `VSRepository` (assim como o do adapter sem nome é `VSRepoAdapter`):
 
     ```typescript
-    VSRepositoryModule.forFeature<Prisma7Adapter<User>>({ config: { modelName: "user" }, provideRepository: true });
+    VSRepositoryModule.forFeature<Prisma7Adapter<User>>({
+        config: { modelName: "user", pkName: "id" },
+        provideRepository: true,
+    });
 
     @Injectable()
     export class UserService {
@@ -370,6 +393,10 @@ class ReportingUserRepository extends VSRepositoryBase<User, string>({
 Cada contexto tem a própria [config](#config-global) e as próprias [entidades registradas](#soft-delete-nas-relações-carregadas), então dois bancos podem ter uma entidade com o mesmo nome.
 
 O `forFeature` passa o `contextName` ao adapter, que diz ao repository a qual contexto ele pertence. O adapter precisa ter suporte a contextos: confira a documentação dele.
+
+> [!WARNING]
+>
+> Com mais de uma instância do MikroORM, dê também a cada uma o próprio nome no `MikroORM.init({ contextName: "reporting" })`. Sem isso, uma transação de uma pode capturar as escritas da outra, no banco errado.
 
 ## Config global
 
@@ -448,7 +475,7 @@ O core preenche o `options.db` com `adapter.getDbClient()` sempre que a chamada 
 
 A transação em si é aberta pelo `execInTransaction(db, fn, options)` estático da classe do adapter, direto a partir do db client do contexto (ou da transação ativa, para aninhar uma dentro dela), então nenhuma instância de adapter (e nenhum `forFeature`) é necessária. É um hook opcional do `VSRepoAdapter`: o `@Transactional` e o `manager.run()` o exigem sempre que precisam abrir uma transação, e lançam um erro explicando isso quando o adapter não o tem.
 
-Um `db` explícito sempre vence a transação ativa: `{ db: prisma }` executa fora dela, de propósito.
+Um `db` explícito sempre vence a transação ativa: `{ db: prisma }` executa fora dela, de propósito. No MikroORM, o `EntityManager` raiz ainda resolve para a transação ativa, então passe um desanexado: `{ db: MikroOrmAdapter.detachDbClient(em) }` (veja [Propagation](#propagation)).
 
 ### Propagation
 
@@ -493,8 +520,12 @@ export class OrderService {
 - **`NESTED`** (o padrão) abre um **save point** dentro da transação ativa. Se o método lançar um erro, só o que foi feito nele sofre rollback, e a transação externa pode seguir em frente (se o método externo capturar o erro). Sem transação ativa, abre uma nova.
 - **`SUPPORTS`**, **`MANDATORY`** e **`NEVER`** não abrem nada: só participam da transação ativa ou exigem a presença ou a ausência dela. **`NOT_SUPPORTED`** pausa a transação ativa enquanto o método executa, então os repositories dele voltam a usar o db client (ou, com um adapter que implementa o `detachDbClient()`, um client desanexado da transação ativa, compartilhado pelo método inteiro). Um método `@Transactional` ou um `repository.transaction()` chamado a partir dele abre uma transação nova, independente da pausada.
 - `isolationLevel`, `timeoutMs` e `adapterOptions` só são usados quando uma transação é aberta (`REQUIRED` sem transação ativa, `REQUIRES_NEW` e `NESTED`). No `NESTED`, eles chegam ao `execInTransaction()` do adapter, e se um save point consegue respeitá-los depende do banco.
-- **ORMs com contexto de transação implícito.** No MikroORM, o `EntityManager` resolve para a transação ativa no contexto assíncrono, então, enquanto uma está aberta, até o db client do contexto roda dentro dela. Para abrir uma transação independente e para rodar fora da transação ativa, o manager usa o client devolvido pelo `detachDbClient()`, hook estático opcional da classe do adapter, que o `@vsrepo/mikro-orm-adapter` implementa. Um adapter de um ORM assim que não o implementa roda o `REQUIRES_NEW` como save point e o `NOT_SUPPORTED` dentro da transação ativa. Adapters de ORMs cujo client raiz está sempre fora de qualquer transação, como o Prisma, não precisam dele.
+- **ORMs com contexto de transação implícito.** No MikroORM, o `EntityManager` resolve para a transação ativa no contexto assíncrono, então, enquanto uma está aberta, até o db client do contexto roda dentro dela. Para abrir uma transação independente e para rodar fora da transação ativa, o manager usa o client devolvido pelo `detachDbClient()`, hook estático opcional da classe do adapter, que o `@vsrepo/mikro-orm-adapter` implementa. Um adapter de um ORM assim que não o implementa roda o `REQUIRES_NEW` como save point e o `NOT_SUPPORTED` dentro da transação ativa. O mesmo acontece dentro de uma transação aberta direto no ORM (ex.: `em.transactional()`), que o manager não enxerga: abra-a com `@Transactional`, `manager.run()` ou `repository.transaction()`. Adapters de ORMs cujo client raiz está sempre fora de qualquer transação, como o Prisma, não precisam dele.
 - **`REQUIRES_NEW` e `NOT_SUPPORTED` precisam de uma segunda conexão.** Em bancos com uma conexão só (SQLite, PGlite), eles esperam a transação ativa terminar, o que nunca acontece enquanto ela espera por eles: use-os com um banco que tenha pool de conexões.
+
+> [!WARNING]
+>
+> Não execute métodos `NESTED` da mesma transação em paralelo (ex.: com `Promise.all`): o Prisma os rejeita, e no MikroORM um rollback pode desfazer ou manter as escritas erradas. Execute-os em sequência ou use `REQUIRED`.
 
 #### Mudando o padrão
 
@@ -512,7 +543,7 @@ Cada contexto tem o seu padrão.
 
 ### Transações aninhadas com `repository.transaction()`
 
-Dentro de um escopo `@Transactional`, o `repository.transaction(fn)` participa da transação ativa. Quando a chamada passa `db`, o adapter abre a transação como pedido: passe a transação ativa (o `repository.getDbClient()` a devolve dentro de um escopo) para abrir uma aninhada, ou o client raiz para abrir uma independente. O `tx` que o `fn` recebe precisa ser passado como `{ db: tx }`, como em qualquer chamada de `repository.transaction()`:
+Dentro de um escopo `@Transactional`, o `repository.transaction(fn)` participa da transação ativa. Quando a chamada passa `db`, o adapter abre a transação como pedido: passe a transação ativa (o `repository.getDbClient()` a devolve dentro de um escopo) para abrir uma aninhada, ou o client raiz para abrir uma independente (no MikroORM, o client devolvido pelo `MikroOrmAdapter.detachDbClient(em)`). O `tx` que o `fn` recebe precisa ser passado como `{ db: tx }`, como em qualquer chamada de `repository.transaction()`:
 
 ```typescript
 @Transactional()
@@ -536,8 +567,10 @@ async checkout(dto: CheckoutDto) {
 ### O que você precisa saber
 
 - **O `getDbClient()` muda de significado dentro de um escopo.** Ele é documentado como o client usado fora de transações; dentro de um `@Transactional` ele devolve o client da transação.
-- **O método passa a ser assíncrono.** Um método síncrono decorado com `@Transactional` devolve uma promise.
+- **O método precisa ser `async`.** Caso contrário, o `@Transactional` lança um erro quando a classe é carregada.
 - **Não deixe trabalho rodando.** Promises sem `await` que continuam executando depois que o método retorna usariam uma transação que já terminou.
+- **Generators e Observables não são suportados.** Eles só executam depois que o método retorna, quando a transação já terminou: o que gravam **não sofre rollback** em caso de erro. Consuma-os dentro de um método `async`, com `for await` ou `await lastValueFrom(observable)`. Um método `async` que retorna um `Observable` não é detectado.
+- **Objetos que o Nest não cria usam o último manager do contexto.** O Nest dá a cada provider e controller o próprio transaction manager. Em métodos estáticos e em objetos criados com `new` ou em um `useFactory`, o `@Transactional` usa o último que foi criado, que pode ser outro quando o contexto tem um db client por requisição ou há várias aplicações no processo.
 - **Só os repositories participam.** Um db client usado diretamente (ex.: `prisma.user.findMany()`) não participa. Leia a transação com `VSRepoTransactionManager.current()` se precisar dela.
 - **O adapter precisa implementar o `execInTransaction`.** Quando a classe do adapter não tem o hook estático, o `@Transactional` e o `manager.run()` lançam um erro explicando isso, sem executar o método, sempre que precisam abrir uma transação.
 - **O timeout é o do ORM.** Sem `timeoutMs`, vale o padrão do ORM (as transações interativas do Prisma têm padrão de 5 segundos).
@@ -584,12 +617,12 @@ No contexto padrão o manager é fornecido sob a própria classe `VSRepoTransact
 
 ## Requisitos
 
-- Node.js `>=22`
+- Node.js `>=22.12`
 - `@nestjs/common` e `@nestjs/core` `^11.0.5 || ^12.0.0`
-- `vsrepo` `^3.0.0-dev.14`
+- `vsrepo` `^3.0.0-dev.17`
 - Um adapter para o seu banco, como o [`@vsrepo/prisma7-adapter`](https://github.com/VSRepository/VSRepoPrisma7Adapter)
 - Para usar o `@Transactional`, um adapter que implemente o `execInTransaction` estático; para o `NESTED` padrão, um que também abra uma transação aninhada quando recebe uma transação como `db` (senão, defina `defaultPropagation` como `REQUIRED`)
-- `experimentalDecorators` habilitado no seu `tsconfig.json`
+- `experimentalDecorators` e `emitDecoratorMetadata` habilitados no seu `tsconfig.json`
 
 ## Contribuindo
 
