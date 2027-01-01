@@ -6,7 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ---
 
-## [Unreleased]
+## [0.2.2] - 2027-01-01
 
 ### Changed
 
@@ -37,7 +37,7 @@ All notable changes to this project will be documented in this file.
 - Added warnings about running `NESTED` methods in parallel and about using more than one MikroORM instance
 - Fixed the example of the unnamed adapter with `provideRepository`, which was missing the `pkName`
 
-## [Unreleased] (Português)
+## [0.2.2] - 2027-01-01 (Português)
 
 ### Alterado
 
