@@ -15,7 +15,8 @@ import { getDbClientToken } from "./utils.js";
  *   of the context) the method opens a save point in it; `REQUIRED` takes part in it, `REQUIRES_NEW`
  *   opens an independent transaction, and so on (see `VSRepoPropagation`).
  * - The method becomes asynchronous. Work left running after it returns (promises that are not
- *   awaited) would use a transaction that already ended.
+ *   awaited) would use a transaction that already ended. For the same reason, a method that returns an
+ *   `Observable` isn't supported: it is only subscribed to after the transaction ends.
  * - Only the repositories of the context take part. A db client used directly doesn't.
  * - The transaction is opened with the static `execInTransaction()` of the adapter class, so the
  *   adapter of the context must implement it (and, for `NESTED`, open a nested transaction when it

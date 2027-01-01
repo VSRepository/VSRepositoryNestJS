@@ -332,7 +332,10 @@ export class UserService {
 - The repository of the unnamed adapter is injected with `@InjectVSRepository()`, or just by its type, since its token is the `VSRepository` class (as the unnamed adapter's is `VSRepoAdapter`):
 
     ```typescript
-    VSRepositoryModule.forFeature<Prisma7Adapter<User>>({ config: { modelName: "user" }, provideRepository: true });
+    VSRepositoryModule.forFeature<Prisma7Adapter<User>>({
+        config: { modelName: "user", pkName: "id" },
+        provideRepository: true,
+    });
 
     @Injectable()
     export class UserService {
@@ -468,7 +471,7 @@ The core fills `options.db` with `adapter.getDbClient()` whenever a call doesn't
 
 The transaction itself is opened by the adapter class's static `execInTransaction(db, fn, options)`, straight from the db client of the context (or from the active transaction, to nest one in it), so no adapter instance (and no `forFeature`) is needed. It is an optional hook of `VSRepoAdapter`: `@Transactional` and `manager.run()` require it whenever they have to open a transaction, and throw an error explaining it when the adapter doesn't have it.
 
-An explicit `db` always wins over the active transaction: `{ db: prisma }` runs outside of it, on purpose.
+An explicit `db` always wins over the active transaction: `{ db: prisma }` runs outside of it, on purpose. In MikroORM the root `EntityManager` still resolves to the active transaction, so pass a detached one: `{ db: MikroOrmAdapter.detachDbClient(em) }` (see [Propagation](#propagation)).
 
 ### Propagation
 
@@ -532,7 +535,7 @@ Each context has its own default.
 
 ### Nested transactions with `repository.transaction()`
 
-Inside a `@Transactional` scope, `repository.transaction(fn)` joins the active transaction. When the call passes `db`, the adapter opens the transaction as asked instead: pass the active transaction (`repository.getDbClient()` returns it inside a scope) to open a nested one, or the root client to open an independent one. The `tx` that `fn` receives must be passed as `{ db: tx }`, as in any `repository.transaction()` call:
+Inside a `@Transactional` scope, `repository.transaction(fn)` joins the active transaction. When the call passes `db`, the adapter opens the transaction as asked instead: pass the active transaction (`repository.getDbClient()` returns it inside a scope) to open a nested one, or the root client to open an independent one (in MikroORM, the client returned by `MikroOrmAdapter.detachDbClient(em)`). The `tx` that `fn` receives must be passed as `{ db: tx }`, as in any `repository.transaction()` call:
 
 ```typescript
 @Transactional()
@@ -558,6 +561,7 @@ async checkout(dto: CheckoutDto) {
 - **`getDbClient()` changes meaning inside a scope.** It is documented as the client used outside of transactions; inside `@Transactional` it returns the transaction client.
 - **The method becomes asynchronous.** A synchronous method decorated with `@Transactional` returns a promise.
 - **Don't leave work running.** Promises that aren't awaited and keep running after the method returns would use a transaction that has already ended.
+- **Observables aren't supported.** In a method that returns an `Observable`, the transaction ends as soon as it is returned, and Nest only subscribes to it after that: what it writes is outside of the transaction and **isn't rolled back** on an error. Return a promise instead, e.g. with `await lastValueFrom(observable)` inside the method.
 - **Only repositories take part.** A db client used directly (e.g. `prisma.user.findMany()`) doesn't. Read the transaction with `VSRepoTransactionManager.current()` if you need it.
 - **The adapter must implement `execInTransaction`.** When the adapter class doesn't have the static hook, `@Transactional` and `manager.run()` throw an error explaining it, without running the method, whenever they have to open a transaction.
 - **Timeouts are the ORM's.** Without `timeoutMs`, the ORM's default applies (Prisma interactive transactions default to 5 seconds).
@@ -609,7 +613,7 @@ In the default context the manager is provided under the `VSRepoTransactionManag
 - `vsrepo` `^3.0.0-dev.17`
 - An adapter for your database, such as [`@vsrepo/prisma7-adapter`](https://github.com/VSRepository/VSRepoPrisma7Adapter)
 - To use `@Transactional`, an adapter that implements the static `execInTransaction`; for the default `NESTED`, one that also opens a nested transaction when it receives a transaction as `db` (otherwise, set `defaultPropagation` to `REQUIRED`)
-- `experimentalDecorators` enabled in your `tsconfig.json`
+- `experimentalDecorators` and `emitDecoratorMetadata` enabled in your `tsconfig.json`
 
 ## Contributing
 
