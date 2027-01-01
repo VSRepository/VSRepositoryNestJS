@@ -2,10 +2,10 @@ import "reflect-metadata";
 import { Inject, Injectable, Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { VSLogLevel, VSRepository, type VSRepoAdapterConstructor } from "vsrepo";
-import type { VSRepoTransactionManager } from "./transaction-manager.js";
+import { getTransactionManager, type VSRepoTransactionManager } from "./transaction-manager.js";
 import { Transactional } from "./transactional.decorator.js";
 import { VSRepoPropagation } from "./vsrepo-propagation.enum.js";
-import { getTransactionManagerToken, InjectAdapter } from "./utils.js";
+import { getDbClientToken, getTransactionManagerToken, InjectAdapter } from "./utils.js";
 import { VSRepositoryModule } from "./vsrepository.module.js";
 
 type User = { id: string; name: string };
@@ -311,8 +311,20 @@ describe("@Transactional", () => {
         expect(mainDb.events).toEqual(["begin main-tx1", "commit main-tx1"]);
     });
 
-    it("fails with a clear error when the context isn't initialized", () => {
-        expect(() => service.missingContext()).toThrow("not initialized for the context 'missing'");
+    it("fails with a clear error when the context isn't initialized, as a rejection", async () => {
+        const promise = service.missingContext();
+
+        await expect(promise).rejects.toThrow("not initialized for the context 'missing'");
+    });
+
+    it("joins the active transaction when repository.transaction() receives a null db", async () => {
+        const manager = app.get<VSRepoTransactionManager>(getTransactionManagerToken());
+
+        await manager.run(() =>
+            service.users.transaction(async tx => expect(tx).toBe(manager.current()), { db: null } as any),
+        );
+
+        expect(mainDb.events).toEqual(["begin main-tx1", "commit main-tx1"]);
     });
 
     it("exposes the active transaction through the manager", async () => {
@@ -323,6 +335,39 @@ describe("@Transactional", () => {
             expect(manager.current()).toEqual({ kind: "tx", id: "main-tx1" });
         });
         expect(manager.current()).toBeUndefined();
+    });
+});
+
+describe("@Transactional during the shutdown of the application", () => {
+    it("works until the requests in progress are finished, and then releases the manager", async () => {
+        const db = new FakeDb("closing");
+        const results: unknown[] = [];
+
+        // Nest calls beforeApplicationShutdown after every onModuleDestroy and before it closes the HTTP server
+        @Injectable()
+        class InProgressRequest {
+            @Transactional()
+            async handle() {
+                return "done";
+            }
+
+            async beforeApplicationShutdown() {
+                results.push(await this.handle());
+            }
+        }
+
+        @Module({
+            imports: [VSRepositoryModule.forRoot({ adapter: FakeAdapterClass, dbClient: db })],
+            providers: [InProgressRequest],
+        })
+        class AppModule {}
+
+        const app = await NestFactory.createApplicationContext(AppModule, { logger: false });
+        await app.close();
+
+        expect(results).toEqual(["done"]);
+        expect(db.events).toEqual(["begin closing-tx1", "commit closing-tx1"]);
+        expect(getTransactionManager(getDbClientToken())).toBeUndefined();
     });
 });
 
@@ -345,5 +390,12 @@ describe("@Transactional decorator", () => {
         expect(() => Transactional()({}, "x", { value: 1 } as TypedPropertyDescriptor<unknown>)).toThrow(
             "only be applied to methods",
         );
+    });
+
+    it("rejects being applied to a class or to a property, which have no descriptor", () => {
+        const decorate = Transactional() as (...args: unknown[]) => void;
+
+        expect(() => decorate(class {})).toThrow("only be applied to methods");
+        expect(() => decorate({}, "arrow", undefined)).toThrow("only be applied to methods");
     });
 });

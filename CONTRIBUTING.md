@@ -61,7 +61,7 @@ Please don't open a public issue for a vulnerability. Report it privately, as de
 
 | Tool       | Version |
 | ---------- | ------- |
-| Node.js    | 22+     |
+| Node.js    | 22.12+  |
 | Bun        | latest  |
 | TypeScript | 7.x     |
 

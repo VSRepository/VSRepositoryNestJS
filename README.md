@@ -253,7 +253,7 @@ The options are the [`VSRepoConfig`](https://github.com/VSRepository/VSRepositor
 - `entityName` picks the adapter: omit it to inject the unnamed one.
 - The config comes from the module, and the options you pass win over it.
 - The adapter is always the injected one.
-- With `lazyDynamicMethods`, the dynamic and query methods are resolved on `onModuleInit`. A subclass that overrides `onModuleInit` must call `super.onModuleInit()` or `this.resolveDynamicMethods()`.
+- With `lazyDynamicMethods`, the dynamic and query methods are resolved on `onModuleInit`. A subclass that overrides `onModuleInit` must call `super.onModuleInit()` or `this.resolveDynamicMethods({ skipIfResolved: true })`.
 - A subclass can declare its own constructor to inject more dependencies. It receives the adapter and passes it to `super`:
 
 ```typescript
@@ -264,6 +264,26 @@ class UserRepository extends VSRepositoryBase<User, string>() {
         private readonly clock: Clock,
     ) {
         super(adapter);
+    }
+}
+```
+
+#### When `onModuleInit` doesn't run
+
+Nest doesn't call `onModuleInit` in request-scoped repositories, in lazy-loaded modules, nor in transient repositories obtained with `resolve()`. In Nest 11, a provider can also use the repository before its hook runs. With `lazyDynamicMethods`, the dynamic and query methods don't exist in these cases, and calling one fails with "is not a function". Choose one of:
+
+- Pass `lazyDynamicMethods: false` to the repository. The fields need `declare`.
+- Resolve them in the constructor of the repository itself, in which case `declare` is optional:
+
+```typescript
+@Injectable({ scope: Scope.REQUEST })
+class UserRepository extends VSRepositoryBase<User, string>({ lazyDynamicMethods: true }) {
+    @DynamicMethod()
+    findByName!: (name: string) => Promise<User[]>;
+
+    constructor(adapter: VSRepoAdapter<User>) {
+        super(adapter);
+        this.resolveDynamicMethods();
     }
 }
 ```
@@ -584,9 +604,9 @@ In the default context the manager is provided under the `VSRepoTransactionManag
 
 ## Requirements
 
-- Node.js `>=22`
+- Node.js `>=22.12`
 - `@nestjs/common` and `@nestjs/core` `^11.0.5 || ^12.0.0`
-- `vsrepo` `^3.0.0-dev.14`
+- `vsrepo` `^3.0.0-dev.16`
 - An adapter for your database, such as [`@vsrepo/prisma7-adapter`](https://github.com/VSRepository/VSRepoPrisma7Adapter)
 - To use `@Transactional`, an adapter that implements the static `execInTransaction`; for the default `NESTED`, one that also opens a nested transaction when it receives a transaction as `db` (otherwise, set `defaultPropagation` to `REQUIRED`)
 - `experimentalDecorators` enabled in your `tsconfig.json`

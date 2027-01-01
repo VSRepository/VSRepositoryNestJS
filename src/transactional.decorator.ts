@@ -50,14 +50,15 @@ export function Transactional<T extends VSRepoOrmTypes = VSRepoOrmTypes>(
 ): MethodDecorator {
     const { contextName, ...transactionOptions } = options;
 
-    return (_target, _propertyKey, descriptor: PropertyDescriptor) => {
-        const original = descriptor.value;
-
-        if (typeof original !== "function") {
+    return (_target, _propertyKey, descriptor?: PropertyDescriptor) => {
+        // there is no descriptor when it is applied to a class or to a property
+        if (typeof descriptor?.value !== "function") {
             throw new Error("@Transactional can only be applied to methods.");
         }
 
-        const wrapped = function (this: unknown, ...args: unknown[]) {
+        const original = descriptor.value;
+
+        const wrapped = async function (this: unknown, ...args: unknown[]) {
             const manager = getTransactionManager(getDbClientToken(contextName));
 
             if (!manager) {

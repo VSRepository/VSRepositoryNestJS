@@ -1,6 +1,6 @@
 import type { VSRepoAdapter, VSRepoAdapterConstructor, VSRepoOrmTypes } from "vsrepo";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { OnModuleDestroy } from "@nestjs/common";
+import { OnApplicationShutdown } from "@nestjs/common";
 import { VSRepoPropagation } from "./vsrepo-propagation.enum.js";
 import type { TransactionRunOptions } from "./types.js";
 
@@ -61,7 +61,7 @@ export function getTransactionManager(key: string | symbol): VSRepoTransactionMa
  *
  * @publicApi
  */
-export class VSRepoTransactionManager<T extends VSRepoOrmTypes = VSRepoOrmTypes> implements OnModuleDestroy {
+export class VSRepoTransactionManager<T extends VSRepoOrmTypes = VSRepoOrmTypes> implements OnApplicationShutdown {
     /**
      * @param key Token of the context's db client (see `getDbClientToken`), which identifies the context.
      * @param adapterClass Adapter class of the context. `run()` opens the transactions with its static
@@ -117,7 +117,7 @@ export class VSRepoTransactionManager<T extends VSRepoOrmTypes = VSRepoOrmTypes>
 
         adapter.getDbClient = () => this.current() ?? this.detached() ?? rawGetDbClient();
         adapter.runInTransaction = ((fn, options) => {
-            if (options?.db !== undefined) return rawRunInTransaction(fn, options);
+            if (options?.db != null) return rawRunInTransaction(fn, options);
 
             const tx = this.current();
             if (tx !== undefined) return fn(tx);
@@ -275,9 +275,10 @@ export class VSRepoTransactionManager<T extends VSRepoOrmTypes = VSRepoOrmTypes>
     }
 
     /**
-     * Removes the manager from the registry `@Transactional()` uses when the module is destroyed.
+     * Removes the manager from the registry `@Transactional()` uses when the application shuts down. It isn't
+     * done in `onModuleDestroy`, which runs before Nest finishes the requests that are still in progress.
      */
-    onModuleDestroy(): void {
+    onApplicationShutdown(): void {
         unregisterTransactionManager(this);
     }
 }

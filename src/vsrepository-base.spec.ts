@@ -1,7 +1,7 @@
 import "reflect-metadata";
 import { DynamicModule, Inject, Injectable, Module, Type } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
-import { DynamicMethod, VSLogLevel, VSRepository, type VSRepoAdapterConstructor } from "vsrepo";
+import { DynamicMethod, VSLogLevel, VSRepoAdapter, VSRepository, type VSRepoAdapterConstructor } from "vsrepo";
 import { InjectAdapter } from "./utils.js";
 import { VSRepositoryBase } from "./vsrepository-base.js";
 import { VSRepositoryModule } from "./vsrepository.module.js";
@@ -289,15 +289,21 @@ describe("VSRepositoryBase", () => {
     });
 
     describe("lazyDynamicMethods", () => {
-        /** Counts the calls to the (protected) method, which warns when called twice. */
-        const spyOnResolve = (repository: Type) => vi.spyOn(repository.prototype as any, "resolveDynamicMethods");
+        /**
+         * Returns a function that counts how many times the methods were resolved. A skipped call
+         * (`skipIfResolved`) returns the same object as the last resolution, so it isn't counted.
+         */
+        const countResolutions = (repository: Type) => {
+            const spy = vi.spyOn(repository.prototype as any, "resolveDynamicMethods");
+            return () => new Set(spy.mock.results.map(result => result.value)).size;
+        };
 
         it("resolves the dynamic methods once, in the constructor, when the module isn't lazy", async () => {
             @Injectable()
             class UserRepository extends VSRepositoryBase<User, string>(quiet) {
                 @DynamicMethod() declare findByName: (name: string) => Promise<User[]>;
             }
-            const spy = spyOnResolve(UserRepository);
+            const resolutions = countResolutions(UserRepository);
 
             const created = await createApp({
                 providers: [UserRepository],
@@ -305,7 +311,7 @@ describe("VSRepositoryBase", () => {
             });
             app = created.app;
 
-            expect(spy).toHaveBeenCalledTimes(1);
+            expect(resolutions()).toBe(1);
             expect(typeof app.get(UserRepository).findByName).toBe("function");
         });
 
@@ -314,7 +320,7 @@ describe("VSRepositoryBase", () => {
             class UserRepository extends VSRepositoryBase<User, string>(quiet) {
                 @DynamicMethod() declare findByName: (name: string) => Promise<User[]>;
             }
-            const spy = spyOnResolve(UserRepository);
+            const resolutions = countResolutions(UserRepository);
 
             const created = await createApp({
                 providers: [UserRepository],
@@ -326,14 +332,14 @@ describe("VSRepositoryBase", () => {
             const repository = app.get(UserRepository);
             await repository.findByName("john");
 
-            expect(spy).toHaveBeenCalledTimes(1);
+            expect(resolutions()).toBe(1);
             expect(calls[0]).toEqual({ method: "findMany", where: { name: "john" } });
         });
 
         it("lets the repository options turn it on over a non-lazy module", async () => {
             @Injectable()
             class UserRepository extends VSRepositoryBase<User, string>({ ...quiet, lazyDynamicMethods: true }) {}
-            const spy = spyOnResolve(UserRepository);
+            const resolutions = countResolutions(UserRepository);
 
             const created = await createApp({
                 providers: [UserRepository],
@@ -341,13 +347,13 @@ describe("VSRepositoryBase", () => {
             });
             app = created.app;
 
-            expect(spy).toHaveBeenCalledTimes(1);
+            expect(resolutions()).toBe(1);
         });
 
         it("lets the repository options turn it off over a lazy module", async () => {
             @Injectable()
             class UserRepository extends VSRepositoryBase<User, string>({ ...quiet, lazyDynamicMethods: false }) {}
-            const spy = spyOnResolve(UserRepository);
+            const resolutions = countResolutions(UserRepository);
 
             const created = await createApp({
                 providers: [UserRepository],
@@ -357,7 +363,36 @@ describe("VSRepositoryBase", () => {
             app = created.app;
 
             // only the constructor resolved them: onModuleInit must not resolve them a second time
-            expect(spy).toHaveBeenCalledTimes(1);
+            expect(resolutions()).toBe(1);
+        });
+
+        it("doesn't resolve them again on module init when a lazy subclass resolved them in its constructor", async () => {
+            const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+            @Injectable()
+            class UserRepository extends VSRepositoryBase<User, string>({
+                validateDynamicMethods: false,
+                logLevel: VSLogLevel.WARN,
+                lazyDynamicMethods: true,
+            }) {
+                @DynamicMethod() declare findByName: (name: string) => Promise<User[]>;
+
+                constructor(@Inject(VSRepoAdapter) adapter: VSRepoAdapter<User>) {
+                    super(adapter);
+                    this.resolveDynamicMethods();
+                }
+            }
+            const resolutions = countResolutions(UserRepository);
+
+            const created = await createApp({
+                providers: [UserRepository],
+                features: [VSRepositoryModule.forFeature({ config: {} })],
+            });
+            app = created.app;
+
+            expect(resolutions()).toBe(1);
+            expect(warn).not.toHaveBeenCalled();
+            expect(typeof app.get(UserRepository).findByName).toBe("function");
         });
     });
 });

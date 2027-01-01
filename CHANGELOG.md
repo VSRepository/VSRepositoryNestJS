@@ -6,6 +6,44 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [Unreleased]
+
+### Changed
+
+- `vsrepo` peer dependency updated to `^3.0.0-dev.16`
+- When the context isn't initialized, a `@Transactional()` method now rejects its promise instead of throwing synchronously, so `.catch()` also gets the error
+- `VSRepoTransactionManager` implements `onApplicationShutdown` instead of `onModuleDestroy`
+
+### Fixed
+
+- A lazy subclass of `VSRepositoryBase()` that calls `resolveDynamicMethods()` in its constructor no longer has the methods resolved again on `onModuleInit`, nor logs the misleading `WARN`
+- `@Transactional()` no longer fails with "VSRepositoryModule is not initialized" in the requests that are still in progress during `app.close()`
+- `repository.transaction(fn, { db: null })` now joins the active transaction, as it does without `db`, instead of opening another one
+- `@Transactional()` applied to a class or to a property now throws the error that explains it can only be applied to methods, instead of a `TypeError`
+
+### Documentation
+
+- Documented in the README (EN and pt-BR) how to use `lazyDynamicMethods` when Nest doesn't call `onModuleInit`, such as in request-scoped repositories
+
+## [Unreleased] (Português)
+
+### Alterado
+
+- A peer dependency `vsrepo` foi atualizada para a `^3.0.0-dev.16`
+- Quando o contexto não foi inicializado, um método `@Transactional()` agora rejeita a promise em vez de lançar o erro de forma síncrona, então o `.catch()` também o recebe
+- O `VSRepoTransactionManager` implementa `onApplicationShutdown` em vez de `onModuleDestroy`
+
+### Corrigido
+
+- Uma subclasse lazy de `VSRepositoryBase()` que chama `resolveDynamicMethods()` no construtor não tem mais os métodos resolvidos de novo no `onModuleInit`, nem loga o `WARN` enganoso
+- O `@Transactional()` não falha mais com "VSRepositoryModule is not initialized" nas requisições ainda em andamento durante o `app.close()`
+- O `repository.transaction(fn, { db: null })` agora entra na transação ativa, como já faz sem `db`, em vez de abrir outra
+- O `@Transactional()` aplicado em uma classe ou propriedade agora lança o erro que explica que ele só pode ser aplicado em métodos, em vez de um `TypeError`
+
+### Documentação
+
+- Documentado no README (EN e pt-BR) como usar o `lazyDynamicMethods` quando o Nest não chama o `onModuleInit`, como em repositories com escopo de request
+
 ## [0.2.1] - 2026-12-26
 
 ### Changed

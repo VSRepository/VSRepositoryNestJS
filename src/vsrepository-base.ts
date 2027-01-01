@@ -10,8 +10,8 @@ import { VSRepositoryBaseConstructor, VSRepositoryBaseOptions } from "./types.js
  *
  * - The config comes from the module (`forRoot`), and the options passed here win over it.
  * - The adapter is always the injected one.
- * - A subclass that overrides `onModuleInit` must call `super.onModuleInit()` or `this.resolveDynamicMethods()`;
- *   otherwise the dynamic methods are never resolved when `lazyDynamicMethods` is on.
+ * - A subclass that overrides `onModuleInit` must call `super.onModuleInit()` or
+ *   `this.resolveDynamicMethods({ skipIfResolved: true })`; otherwise the dynamic methods are never resolved when `lazyDynamicMethods` is on.
  * - A subclass that declares its own constructor receives the adapter and passes it to `super(adapter)`.
  *
  * @template E Entity type managed by the repository.
@@ -45,9 +45,7 @@ export function VSRepositoryBase<E, PK, Orm extends VSRepoOrmTypes = VSRepoOrmTy
         }
 
         onModuleInit(): void {
-            if (this.lazyDynamicMethods) {
-                this.resolveDynamicMethods();
-            }
+            this.resolveDynamicMethods({ skipIfResolved: true });
         }
     }
     return Base;
