@@ -274,6 +274,18 @@ describe("contexts and soft delete in loaded relations", () => {
             expect(levelOf(app.get(PlainRepository))).toBe(VSLogLevel.ERROR);
         });
 
+        it("fails when a repository of a context receives the unnamed adapter of another one", async () => {
+            @Injectable()
+            class OtherRepository extends VSRepositoryBase<User, number>({ contextName: "other" }) {}
+
+            const unnamed = (contextName?: string) => userFeature({ entityName: undefined, contextName });
+
+            await expect(createApp([...roots(false), unnamed()], [OtherRepository])).rejects.toThrow(
+                "OtherRepository: expected an adapter of the context 'other', but received one of the default context",
+            );
+            await expect(createApp([...roots(false), unnamed("other")], [OtherRepository])).resolves.toBeDefined();
+        });
+
         it("lets two contexts have a model with the same name", async () => {
             @Injectable()
             class MainRepository extends VSRepositoryBase<User, number>({ entityName: "User" }) {}

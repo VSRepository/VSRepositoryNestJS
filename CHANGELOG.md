@@ -12,6 +12,7 @@ All notable changes to this project will be documented in this file.
 
 - `vsrepo` peer dependency updated to `^3.0.0-dev.17`
 - A repository that extends `VSRepositoryBase()` with a constructor whose first parameter is another dependency now fails on creation with a clear error. Before, that parameter received the adapter, and the error only appeared when it was used. Move the adapter to the first position or use `@Inject()` in the parameter
+- A repository of `VSRepositoryBase({ contextName })` now fails on creation when the adapter it receives is of another context. Before, with the unnamed adapter, it silently used the database of the other context
 - `forRoot()`/`forRootAsync()` reset the context when the module initializes, in `VSRepository` and in the adapter (with its optional static `resetContext()`), and always set the config of the adapter. What was set by hand before it, with the static `setGlobalConfig()` of the adapter, is replaced even without `adapterConfig`
 - When the context isn't initialized, a `@Transactional()` method now rejects its promise instead of throwing synchronously, so `.catch()` also gets the error
 - `VSRepoTransactionManager` implements `onApplicationShutdown` instead of `onModuleDestroy`
@@ -35,6 +36,7 @@ All notable changes to this project will be documented in this file.
 
 - A peer dependency `vsrepo` foi atualizada para a `^3.0.0-dev.17`
 - Um repository que estende o `VSRepositoryBase()` com um construtor cujo primeiro parâmetro é outra dependência agora falha ao ser criado, com um erro claro. Antes, esse parâmetro recebia o adapter, e o erro só aparecia quando ele era usado. Mova o adapter para a primeira posição ou use `@Inject()` no parâmetro
+- Um repository do `VSRepositoryBase({ contextName })` agora falha ao ser criado quando o adapter que ele recebe é de outro contexto. Antes, com o adapter sem nome, ele usava em silêncio o banco do outro contexto
 - O `forRoot()`/`forRootAsync()` redefine o contexto quando o módulo inicializa, no `VSRepository` e no adapter (com o `resetContext()` estático opcional dele), e sempre define a config do adapter. O que foi definido à mão antes dele, com o `setGlobalConfig()` estático do adapter, é substituído mesmo sem `adapterConfig`
 - Quando o contexto não foi inicializado, um método `@Transactional()` agora rejeita a promise em vez de lançar o erro de forma síncrona, então o `.catch()` também o recebe
 - O `VSRepoTransactionManager` implementa `onApplicationShutdown` em vez de `onModuleDestroy`

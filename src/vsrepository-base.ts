@@ -26,6 +26,23 @@ function assertAdapterIsFirstParameter(repository: object, adapterToken: unknown
 }
 
 /**
+ * Throws when the adapter isn't of the context the repository asks for. The token of the unnamed adapter is the same
+ * in every context, so without this the repository would silently use the database of another one.
+ */
+function assertAdapterContext(repositoryName: string, contextName: string | undefined, adapter: VSRepoAdapter): void {
+    if (!contextName || !adapter.getContextName) return;
+
+    const actual = adapter.getContextName();
+    if (actual === contextName) return;
+
+    throw new Error(
+        `${repositoryName}: expected an adapter of the context '${contextName}', but received one of ` +
+            `${actual ? `the context '${actual}'` : "the default context"}. Import a forFeature() with ` +
+            `contextName: '${contextName}' in its module, and use entityName if the module has adapters of other contexts.`,
+    );
+}
+
+/**
  * Creates a base class for repositories, to `extend` instead of `VSRepository`. It injects the
  * adapter, so the repository needs no constructor and no `@Inject`, and it resolves the
  * `@DynamicMethod`/`@QueryMethod` fields on module init when `lazyDynamicMethods` is on.
@@ -65,6 +82,7 @@ export function VSRepositoryBase<E, PK, Orm extends VSRepoOrmTypes = VSRepoOrmTy
     class Base extends VSRepository<E, PK, Orm> implements OnModuleInit {
         constructor(@AdapterDecorator() adapter: VSRepoAdapter<E>) {
             assertAdapterIsFirstParameter(new.target, getAdapterToken(entityName, contextName), adapter);
+            assertAdapterContext(new.target.name, contextName, adapter);
             super({ ...config, contextName, adapter });
         }
 
